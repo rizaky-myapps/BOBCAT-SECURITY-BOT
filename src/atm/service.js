@@ -81,8 +81,8 @@ const memberName = (guild, userId) => {
 
 /**
  * Libellé d'un agent dans les listes du dispatching : pseudo suivi de ses habilitations,
- * ex : « Yvick Waler 🏍️ 🔫 », « Yvick Waler 🏍️ 🆕 », « Yvick Waler 🔫 » (🏍️ U2R, 🆕 jamais fait de session ATM,
- * 🔫 fusil à pompe, toujours en dernier).
+ * ex : « Yvick Waler 🏍️ 🔫 », « Yvick Waler 🆕 🏍️ », « Yvick Waler 🔫 » (🆕 jamais fait de session ATM, toujours
+ * en premier ; 🏍️ U2R ; 🔫 fusil à pompe, toujours en dernier).
  * Le texte d'une liste de choix n'affiche pas les émojis du serveur : émojis normaux (EMOJI.plain).
  */
 function agentLabel(guild, userId) {

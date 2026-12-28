@@ -29,9 +29,6 @@ const isExperienceLoaded = () => loaded;
 /** Le membre n'a encore jamais fait de session ATM (logo 🆕) ? Liste pas encore chargée : non. */
 const isNewcomer = (guildId, userId) => loaded && Boolean(userId) && !setOf(guildId).has(userId);
 
-/** Membres ayant déjà fait une session ATM. */
-const getExperiencedIds = (guildId) => [...setOf(guildId)];
-
 /**
  * Référence des membres comme ayant déjà fait une session ATM.
  * @param {'session'|'manuel'} source
@@ -53,14 +50,4 @@ async function markExperienced(guildId, userIds, source, sessionId = null) {
   return added;
 }
 
-/** Retire des membres de la liste (ils retrouvent le logo 🆕). */
-async function unmarkExperienced(guildId, userIds) {
-  const removed = userIds.filter((userId) => setOf(guildId).has(userId));
-  if (!removed.length) return [];
-  await AtmExperience.deleteMany({ guildId, userId: { $in: removed } });
-  for (const userId of removed) setOf(guildId).delete(userId);
-  logAction('Expérience ATM', `Retiré(s) de la liste : ${removed.join(', ')}`);
-  return removed;
-}
-
-module.exports = { getExperiencedIds, isExperienceLoaded, isNewcomer, loadExperience, markExperienced, unmarkExperienced };
+module.exports = { isExperienceLoaded, isNewcomer, loadExperience, markExperienced };

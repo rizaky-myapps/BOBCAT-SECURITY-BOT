@@ -2,7 +2,13 @@ const { commands } = require('../commands');
 const { showPreview } = require('../commands/atm');
 const preview = require('./atmPreview');
 const panel = require('./atmPanel');
-const { handlePdsDeleteButton, handlePdsDeleteCancel, handlePdsEditButton, handlePdsEditModal } = require('./pds');
+const {
+  handlePdsDeleteButton,
+  handlePdsDeleteCancel,
+  handlePdsEditButton,
+  handlePdsEditModal,
+  handleStandalonePdsModal,
+} = require('./pds');
 const { handleAvailableButton, handleManageButton } = require('./atmSession');
 const { handleSupervisorAccept, handleSupervisorModal, handleSupervisorRefuse } = require('./supervisor');
 const { handlePatrolModal } = require('./patrouille');
@@ -69,6 +75,8 @@ const componentHandlers = {
   'pds:editsub': handlePdsEditModal,
   'pds:del': handlePdsDeleteButton,
   'pds:delno': handlePdsDeleteCancel,
+  // /pds-atm (PDS sans session)
+  'pdsatm:sub': handleStandalonePdsModal,
   // /gestion → Superviseur ATM
   'sup:save': handleSupervisorModal,
   // Demande de supervision (salon CO-ATM)
@@ -82,8 +90,6 @@ const componentHandlers = {
   'ges:sup': gestion.handleMenuSupervisors,
   'ges:sep': gestion.handleMenuSeparators,
   'ges:upr': gestion.handleMenuUpr,
-  'ges:exp': gestion.handleMenuExperience,
-  'exp:save': gestion.handleExperienceModal,
   'veh:page': gestion.handleVehiclePage,
   'veh:add': gestion.handleVehicleAddButton,
   'veh:addsub': gestion.handleVehicleAddModal,

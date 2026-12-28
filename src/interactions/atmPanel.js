@@ -684,7 +684,7 @@ async function handlePdsModal(interaction, [id]) {
   await interaction.update(await renderSessionPanel(session, `${EMOJI.ATTENTE} Envoi de la PDS en cours…`));
   try {
     const { message } = await enqueue(PRIORITY.POST, `Poster une PDS de la session ${session._id}`, () =>
-      createPds(interaction, session, { mallettes, attachment }),
+      createPds(interaction, { session, mallettes, attachment }),
     );
     // Numéro de l'ATM sur la session (le numéro du jour reste affiché sur la PDS elle-même).
     const onSession = await PdsAtm.countDocuments({ sessionId: session._id });

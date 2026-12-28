@@ -10,7 +10,8 @@ const {
   TextDisplayBuilder,
 } = require('discord.js');
 const PdsAtm = require('../models/PdsAtm');
-const { canManageSession, findSession } = require('../atm/service');
+const { findSession } = require('../atm/service');
+const { canManagePds } = require('../atm/pds');
 const { ephemeralText, separator } = require('../utils/v2');
 const EMOJI = require('../emoji');
 
@@ -30,9 +31,15 @@ module.exports = {
     const pds = await PdsAtm.findOne({ messageId: interaction.targetId });
     if (!pds) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Ce message n'est pas une PDS ATM.`));
 
-    const session = await findSession(String(pds.sessionId));
-    if (session && !canManageSession(interaction, session)) {
-      return interaction.reply(ephemeralText(`${EMOJI.INTERDIT} Seuls le CO-ATM de la session et la direction peuvent supprimer cette PDS.`));
+    const session = pds.sessionId ? await findSession(String(pds.sessionId)) : null;
+    if ((session || !pds.sessionId) && !canManagePds(interaction, pds, session)) {
+      return interaction.reply(
+        ephemeralText(
+          pds.sessionId
+            ? `${EMOJI.INTERDIT} Seuls le CO-ATM de la session et la direction peuvent supprimer cette PDS.`
+            : `${EMOJI.INTERDIT} Seuls l'auteur de cette PDS et la direction peuvent supprimer cette PDS.`,
+        ),
+      );
     }
 
     const number = String(pds.number).padStart(2, '0');

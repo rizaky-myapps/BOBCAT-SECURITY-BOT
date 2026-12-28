@@ -82,14 +82,15 @@ const AGENT_ROLES = [
   { value: 'nouveau', key: 'NOUVEAU', emoji: EMOJI.NOUVEAU, label: "Besoin d'explication" },
 ];
 
-/** Ordre des logos à côté d'un agent : celui du fusil à pompe toujours en dernier. */
+/** Ordre des logos à côté d'un agent : 🆕 tout au début, le fusil à pompe toujours en dernier. */
 const DISPATCH_EMOJI_ORDER = [
-  ...AGENT_ROLES.filter((role) => role.value !== 'pompe'),
+  ...AGENT_ROLES.filter((role) => role.value === 'nouveau'),
+  ...AGENT_ROLES.filter((role) => !['nouveau', 'pompe'].includes(role.value)),
   ...AGENT_ROLES.filter((role) => role.value === 'pompe'),
 ];
 
 /**
- * Logos d'un agent dans l'ordre (🛡️ 🧳 🚙 🏍️ 🆕, 🔫 en dernier).
+ * Logos d'un agent dans l'ordre (🆕 en premier, puis 🛡️ 🧳 🚙 🏍️, 🔫 en dernier).
  * @param {string[]} roles Rôles de l'agent (ex : ['conducteur', 'pompe']).
  * @param {{ newcomer?: boolean, plain?: boolean }} [options] newcomer : ajoute 🆕 ; plain : émojis normaux
  *   (texte des listes de choix, qui n'affiche pas les émojis du serveur).

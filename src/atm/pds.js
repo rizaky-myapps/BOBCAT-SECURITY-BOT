@@ -13,7 +13,7 @@ const PdsAtm = require('../models/PdsAtm');
 const { config } = require('../config');
 const { PDS_CROP_RATIO, roleEmojis } = require('./constants');
 const { isNewcomer } = require('./experience');
-const { sessionUrl } = require('./service');
+const { canManageSession, hasRole, sessionUrl } = require('./service');
 const { deleteImage, uploadImageFromUrl } = require('../services/cloudinary');
 const { dayKey, formatDate } = require('../utils/date');
 const { logAction } = require('../utils/logger');
@@ -33,7 +33,8 @@ function formatAgentName(nickname) {
 
 /**
  * Agents de la session (texte, sans mention), d'après leur surnom sur le serveur, avec leurs logos comme dans le
- * dispatch : 🛡️ CO-ATM, 🧳 superviseur, 🚙 conducteur, 🏍️ U2R, 🆕 première session ATM, 🔫 fusil à pompe en dernier.
+ * dispatch : 🆕 première session ATM (en premier), 🛡️ CO-ATM, 🧳 superviseur, 🚙 conducteur, 🏍️ U2R, 🔫 fusil à pompe
+ * (en dernier).
  */
 function buildAgentLabels(guild, session) {
   return session.dispatch.map((agent) => {
@@ -45,11 +46,36 @@ function buildAgentLabels(guild, session) {
 }
 
 /**
+ * Agents d'une PDS faite sans session (/pds-atm), d'après leur surnom sur le serveur :
+ * 🆕 (première session ATM) et 🔫 (rôle fusil à pompe).
+ */
+function buildMemberLabels(guild, userIds) {
+  return userIds.map((userId) => {
+    const member = guild.members.cache.get(userId);
+    const name = formatAgentName(member?.nickname ?? member?.displayName ?? userId);
+    const roles = hasRole(member, config.roles.fusilAPompe) ? ['pompe'] : [];
+    const emojis = roleEmojis(roles, { newcomer: isNewcomer(guild.id, userId) });
+    return emojis.length ? `${name} ${emojis.join(' ')}` : name;
+  });
+}
+
+/**
+ * Peut-on modifier / supprimer cette PDS ? PDS d'une session : CO-ATM de la session et Direction ;
+ * PDS sans session : son auteur et la Direction.
+ */
+function canManagePds(interaction, pds, session) {
+  if (session) return canManageSession(interaction, session);
+  return interaction.user.id === pds.createdBy || hasRole(interaction.member, config.roles.direction);
+}
+
+/**
  * Message (Components V2) d'une PDS ATM.
- * Le bouton ✏️ n'est utilisable que tant que la session est en cours.
+ * PDS d'une session : immatriculation et lien vers la session ; le bouton ✏️ n'est utilisable que tant que la
+ * session est en cours. PDS sans session (/pds-atm) : ni immatriculation ni lien, ✏️ toujours utilisable.
  */
 function renderPdsMessage(pds, session) {
-  const editable = session.status === 'in_progress';
+  const editable = session ? session.status === 'in_progress' : true;
+  const date = session ? session.scheduledAt : (pds.createdAt ?? new Date());
 
   const container = new ContainerBuilder()
     .addSectionComponents(
@@ -69,12 +95,14 @@ function renderPdsMessage(pds, session) {
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
         [
-          `- **__Immatriculation :__** \`${session.vehicle}\``,
+          session ? `- **__Immatriculation :__** \`${session.vehicle}\`` : null,
           '- **__Agents :__**',
           ...pds.agents.map((agent) => `> - ${agent}`),
           `- **__Mallettes :__** \`${pds.mallettes}\``,
-          `- **__Date :__** \`${formatDate(session.scheduledAt, config.timezone)}\``,
-        ].join('\n'),
+          `- **__Date :__** \`${formatDate(date, config.timezone)}\``,
+        ]
+          .filter(Boolean)
+          .join('\n'),
       ),
     )
     .addActionRowComponents(
@@ -84,7 +112,7 @@ function renderPdsMessage(pds, session) {
           .setStyle(ButtonStyle.Secondary)
           .setLabel(String(pds.number).padStart(2, '0'))
           .setDisabled(true),
-        new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Session ATM').setURL(sessionUrl(session)),
+        ...(session ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Session ATM').setURL(sessionUrl(session))] : []),
       ),
     );
 
@@ -112,31 +140,38 @@ async function fetchPdsChannel(client) {
   return channel;
 }
 
+/** Dossier Cloudinary des photos d'une PDS. */
+const pdsFolder = (sessionId) => `pds/${sessionId ?? 'hors-session'}`;
+
 /**
  * Crée une PDS : photo envoyée sur Cloudinary, numéro du jour, message dans BOBCAT_PDS_ATM_CHANNEL_ID.
  * Le numéro repart à 1 chaque jour ; le jour est celui de la session (une session commencée à 23h
- * et finie à 1h compte pour le jour où elle a commencé).
+ * et finie à 1h compte pour le jour où elle a commencé), ou le jour même pour une PDS sans session.
+ * @param {{ session?: object|null, agentIds?: string[], mallettes: number, attachment: object }} params
+ *   session : PDS de la session (agents du dispatch) ; sinon agentIds : agents choisis (/pds-atm).
  */
-async function createPds(interaction, session, { mallettes, attachment }) {
+async function createPds(interaction, { session = null, agentIds = [], mallettes, attachment }) {
   const channel = await fetchPdsChannel(interaction.client);
-  const image = await uploadImageFromUrl(attachment.url, `pds/${session._id}`, squareCrop(attachment));
-  const key = dayKey(session.scheduledAt, config.timezone);
+  const image = await uploadImageFromUrl(attachment.url, pdsFolder(session?._id), squareCrop(attachment));
+  const key = dayKey(session ? session.scheduledAt : new Date(), config.timezone);
+  const guildId = session?.guildId ?? interaction.guildId;
+  const agents = session ? buildAgentLabels(interaction.guild, session) : buildMemberLabels(interaction.guild, agentIds);
 
   let pds = null;
   try {
     for (let attempt = 0; !pds; attempt += 1) {
       // Plus grand numéro du jour + 1 (pas le nombre de PDS : une PDS a pu être supprimée).
-      const sameDay = await PdsAtm.find({ guildId: session.guildId, dayKey: key });
+      const sameDay = await PdsAtm.find({ guildId, dayKey: key });
       const number = Math.max(0, ...sameDay.map((other) => other.number)) + 1;
       try {
         pds = await PdsAtm.create({
-          guildId: session.guildId,
-          sessionId: session._id,
+          guildId,
+          sessionId: session?._id ?? null,
           number,
           dayKey: key,
           mallettes,
           image,
-          agents: buildAgentLabels(interaction.guild, session),
+          agents,
           createdBy: interaction.user.id,
         });
       } catch (error) {
@@ -148,7 +183,7 @@ async function createPds(interaction, session, { mallettes, attachment }) {
     pds.messageId = message.id;
     await pds.save();
     logAction('BDD', `Création dans Session-ATM-PDS : PDS ${pds._id}`);
-    logAction('PDS', `PDS n°${pds.number} créée par ${interaction.user.id} (session ${session._id}, ${mallettes} mallette(s)) : ${message.url}`);
+    logAction('PDS', `PDS n°${pds.number} créée par ${interaction.user.id} (${session ? `session ${session._id}` : 'sans session'}, ${mallettes} mallette(s)) : ${message.url}`);
     return { pds, message };
   } catch (error) {
     if (pds) {
@@ -162,7 +197,7 @@ async function createPds(interaction, session, { mallettes, attachment }) {
 
 /** Remplace la photo d'une PDS (l'ancienne est supprimée de Cloudinary). */
 async function replacePdsImage(pds, attachment) {
-  const image = await uploadImageFromUrl(attachment.url, `pds/${pds.sessionId}`, squareCrop(attachment));
+  const image = await uploadImageFromUrl(attachment.url, pdsFolder(pds.sessionId), squareCrop(attachment));
   const previous = pds.image.publicId;
   pds.image = image;
   await deleteImage(previous).catch((error) => console.error('[Cloudinary] Suppression impossible :', error));
@@ -198,4 +233,4 @@ async function refreshSessionPds(client, session) {
   }
 }
 
-module.exports = { formatAgentName, renderPdsMessage, createPds, replacePdsImage, refreshSessionPds, deletePdsContent };
+module.exports = { canManagePds, formatAgentName, renderPdsMessage, createPds, replacePdsImage, refreshSessionPds, deletePdsContent };

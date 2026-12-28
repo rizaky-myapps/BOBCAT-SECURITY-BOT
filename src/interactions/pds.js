@@ -3,25 +3,32 @@ const AtmSession = require('../models/AtmSession');
 const PdsAtm = require('../models/PdsAtm');
 const { MAX_MALLETTES } = require('../atm/constants');
 const { FIELDS, getUploadedFiles } = require('../atm/modals');
-const { deletePdsContent, renderPdsMessage, replacePdsImage } = require('../atm/pds');
-const { canManageSession, findSession } = require('../atm/service');
-const { buildPdsEditModal } = require('../atm/sessionModals');
+const { canManagePds, createPds, deletePdsContent, renderPdsMessage, replacePdsImage } = require('../atm/pds');
+const { findSession, getEmployeeIds } = require('../atm/service');
+const { STANDALONE_MAX_AGENTS, buildPdsEditModal, getStandaloneAgents } = require('../atm/sessionModals');
+const { PRIORITY, enqueue } = require('../utils/queue');
 const { ephemeralText, textMessage } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
 const EMOJI = require('../emoji');
 
+/** Message de refus : qui peut gérer cette PDS. */
+const forbiddenMessage = (pds, action) =>
+  pds.sessionId
+    ? `${EMOJI.INTERDIT} Seuls le CO-ATM de la session et la direction peuvent ${action} cette PDS.`
+    : `${EMOJI.INTERDIT} Seuls l'auteur de cette PDS et la direction peuvent ${action} cette PDS.`;
+
 /**
- * Charge la PDS et sa session ; seuls le CO-ATM de la session et la direction peuvent la modifier,
- * et uniquement tant que la session est en cours.
+ * Charge la PDS et sa session. PDS d'une session : CO-ATM de la session et direction, tant que la session est
+ * en cours. PDS sans session (/pds-atm) : son auteur et la direction, sans limite de temps.
  */
 async function loadEditablePds(interaction, id) {
   const pds = isValidObjectId(id) ? await PdsAtm.findById(id) : null;
-  const session = pds ? await findSession(String(pds.sessionId)) : null;
+  const session = pds?.sessionId ? await findSession(String(pds.sessionId)) : null;
 
   let error = null;
-  if (!pds || !session) error = `${EMOJI.ERREUR} Cette PDS est introuvable.`;
-  else if (!canManageSession(interaction, session)) error = `${EMOJI.INTERDIT} Seuls le CO-ATM de la session et la direction peuvent modifier cette PDS.`;
-  else if (session.status !== 'in_progress') error = `${EMOJI.ERREUR} La session n'est plus active : la modification n'est pas possible.`;
+  if (!pds || (pds.sessionId && !session)) error = `${EMOJI.ERREUR} Cette PDS est introuvable.`;
+  else if (!canManagePds(interaction, pds, session)) error = forbiddenMessage(pds, 'modifier');
+  else if (session && session.status !== 'in_progress') error = `${EMOJI.ERREUR} La session n'est plus active : la modification n'est pas possible.`;
 
   if (error) {
     await interaction.reply(ephemeralText(error));
@@ -71,9 +78,9 @@ async function handlePdsEditModal(interaction, [id]) {
 async function handlePdsDeleteButton(interaction, [id]) {
   const pds = isValidObjectId(id) ? await PdsAtm.findById(id) : null;
   if (!pds) return interaction.update(textMessage(`${EMOJI.INFO} Cette PDS a déjà été supprimée.`));
-  const session = await findSession(String(pds.sessionId));
-  if (session && !canManageSession(interaction, session)) {
-    return interaction.reply(ephemeralText(`${EMOJI.INTERDIT} Seuls le CO-ATM de la session et la direction peuvent supprimer cette PDS.`));
+  const session = pds.sessionId ? await findSession(String(pds.sessionId)) : null;
+  if ((session || !pds.sessionId) && !canManagePds(interaction, pds, session)) {
+    return interaction.reply(ephemeralText(forbiddenMessage(pds, 'supprimer')));
   }
 
   // Suppression atomique en base (évite une double suppression), puis photo et message.
@@ -90,4 +97,33 @@ async function handlePdsDeleteCancel(interaction) {
   return interaction.update(textMessage(`${EMOJI.RETOUR} Suppression annulée.`));
 }
 
-module.exports = { handlePdsEditButton, handlePdsEditModal, handlePdsDeleteButton, handlePdsDeleteCancel };
+/**
+ * Validation du modal /pds-atm (PDS sans session) : agents (1 à 4 employés), mallettes, photo.
+ * Chargement affiché le temps que la PDS se poste (file des actions, priorité 2).
+ */
+async function handleStandalonePdsModal(interaction) {
+  const agents = getStandaloneAgents(interaction);
+  const mallettes = Number(interaction.fields.getStringSelectValues(FIELDS.mallettes)[0]);
+  const [attachment] = getUploadedFiles(interaction, FIELDS.photo);
+  const employees = getEmployeeIds(interaction.guild);
+
+  let error = null;
+  if (agents.length < 1 || agents.length > STANDALONE_MAX_AGENTS) error = `${EMOJI.ERREUR} Sélectionne entre 1 et ${STANDALONE_MAX_AGENTS} agents.`;
+  else if (agents.some((userId) => !employees.includes(userId))) error = `${EMOJI.ERREUR} Les agents doivent avoir le rôle employés.`;
+  else if (!Number.isInteger(mallettes) || mallettes < 1 || mallettes > MAX_MALLETTES) error = `${EMOJI.ERREUR} Nombre de mallettes invalide.`;
+  else if (!attachment?.contentType?.startsWith('image/')) error = `${EMOJI.ERREUR} Ajoute une photo (image) de l'emplacement de l'ATM.`;
+  if (error) return interaction.reply(ephemeralText(`${error}\nLa PDS n'a pas été envoyée.`));
+
+  await interaction.reply(ephemeralText(`${EMOJI.ATTENTE} Envoi de la PDS en cours…`));
+  try {
+    const { pds, message } = await enqueue(PRIORITY.POST, `Poster une PDS sans session (${who(interaction)})`, () =>
+      createPds(interaction, { agentIds: agents, mallettes, attachment }),
+    );
+    return interaction.editReply(textMessage(`${EMOJI.SUCCES} PDS n°${String(pds.number).padStart(2, '0')} posté : ${message.url}`));
+  } catch (createError) {
+    console.error('[PDS] Création impossible :', createError);
+    return interaction.editReply(textMessage(`${EMOJI.ERREUR} Impossible d'envoyer la PDS : ${createError.message}`));
+  }
+}
+
+module.exports = { handlePdsEditButton, handlePdsEditModal, handlePdsDeleteButton, handlePdsDeleteCancel, handleStandalonePdsModal };

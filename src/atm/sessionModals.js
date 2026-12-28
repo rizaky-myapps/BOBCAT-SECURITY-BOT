@@ -238,6 +238,42 @@ function buildPdsModal(session) {
     );
 }
 
+/** Listes d'agents du modal /pds-atm (25 employés par liste ; 3 listes + mallettes + photo = 5 champs). */
+const STANDALONE_AGENT_FIELDS = ['pds_agents_1', 'pds_agents_2', 'pds_agents_3'];
+/** Nombre d'agents d'une PDS faite sans session. */
+const STANDALONE_MAX_AGENTS = 4;
+
+/**
+ * Modal de /pds-atm (PDS sans session) : 1 à 4 agents parmi les employés, mallettes, photo de l'ATM.
+ * @param {{ label: string, value: string }[]} employees
+ */
+function buildStandalonePdsModal(employees) {
+  const chunks = [];
+  for (let i = 0; i < employees.length && chunks.length < STANDALONE_AGENT_FIELDS.length; i += 25) chunks.push(employees.slice(i, i + 25));
+  const modal = new ModalBuilder().setCustomId('pdsatm:sub').setTitle('Nouvelle PDS ATM');
+  chunks.forEach((chunk, i) => {
+    const label = new LabelBuilder()
+      .setLabel(chunks.length > 1 ? `Agents (${i + 1}/${chunks.length})` : 'Agents')
+      .setStringSelectMenuComponent(
+        new StringSelectMenuBuilder()
+          .setCustomId(STANDALONE_AGENT_FIELDS[i])
+          .setPlaceholder('Sélectionne les agents')
+          .setRequired(chunks.length === 1)
+          .setMinValues(chunks.length === 1 ? 1 : 0)
+          .setMaxValues(Math.min(STANDALONE_MAX_AGENTS, chunk.length))
+          .addOptions(chunk),
+      );
+    if (i === 0) label.setDescription(`Entre 1 et ${STANDALONE_MAX_AGENTS} agents${chunks.length > 1 ? ', dans une ou plusieurs listes' : ''}.`);
+    modal.addLabelComponents(label);
+  });
+  return modal.addLabelComponents(mallettesLabel(), photoLabel("Emplacement de l'ATM", 'Photo de l’emplacement du distributeur.', true));
+}
+
+/** Agents choisis dans le modal /pds-atm. */
+const getStandaloneAgents = (interaction) => [
+  ...new Set(STANDALONE_AGENT_FIELDS.flatMap((id) => interaction.fields.fields.get(id)?.values ?? [])),
+];
+
 /** Modal du bouton ✏️ d'une PDS : mallettes + nouvelle photo (facultative). */
 function buildPdsEditModal(pds) {
   return new ModalBuilder()
@@ -262,4 +298,7 @@ module.exports = {
   buildSessionInfoModal,
   buildPdsModal,
   buildPdsEditModal,
+  STANDALONE_MAX_AGENTS,
+  buildStandalonePdsModal,
+  getStandaloneAgents,
 };

@@ -3,6 +3,7 @@
     "atm": true,
     "Supprimer la PDS": true,
     "patrouille": true,
-    "gestion": true
+    "gestion": true,
+    "pds-atm": true
   }
 }

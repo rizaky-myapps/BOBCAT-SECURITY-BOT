@@ -7,7 +7,6 @@ function renderGestionMenu() {
     button('ges:lieux', 'Lieux de patrouille'),
     button('ges:vehicules', 'Véhicules'),
     button('ges:sup', 'Superviseur ATM'),
-    button('ges:exp', 'Expérience ATM'),
     button('ges:sep', 'Séparateurs'),
     button('ges:upr', 'Agents UPR'),
   ];
