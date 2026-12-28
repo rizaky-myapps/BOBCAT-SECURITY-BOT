@@ -46,14 +46,16 @@ function buildAgentLabels(guild, session) {
 }
 
 /**
- * Agents d'une PDS faite sans session (/pds-atm), d'après leur surnom sur le serveur :
- * 🆕 (première session ATM) et 🔫 (rôle fusil à pompe).
+ * Agents d'une PDS faite sans session (/pds-atm), d'après leur surnom sur le serveur. Celui qui poste la PDS
+ * est en premier avec le logo du CO-ATM (🛡️), comme dans une session ; logos 🆕 (première session ATM) et
+ * 🔫 (rôle fusil à pompe).
  */
-function buildMemberLabels(guild, userIds) {
-  return userIds.map((userId) => {
+function buildMemberLabels(guild, userIds, chiefId) {
+  const ordered = [chiefId, ...userIds.filter((userId) => userId !== chiefId)];
+  return ordered.map((userId) => {
     const member = guild.members.cache.get(userId);
     const name = formatAgentName(member?.nickname ?? member?.displayName ?? userId);
-    const roles = hasRole(member, config.roles.fusilAPompe) ? ['pompe'] : [];
+    const roles = [...(userId === chiefId ? ['chef'] : []), ...(hasRole(member, config.roles.fusilAPompe) ? ['pompe'] : [])];
     const emojis = roleEmojis(roles, { newcomer: isNewcomer(guild.id, userId) });
     return emojis.length ? `${name} ${emojis.join(' ')}` : name;
   });
@@ -71,7 +73,8 @@ function canManagePds(interaction, pds, session) {
 /**
  * Message (Components V2) d'une PDS ATM.
  * PDS d'une session : immatriculation et lien vers la session ; le bouton ✏️ n'est utilisable que tant que la
- * session est en cours. PDS sans session (/pds-atm) : ni immatriculation ni lien, ✏️ toujours utilisable.
+ * session est en cours. PDS sans session (/pds-atm) : pas d'immatriculation, bouton grisé « PDS spontanée » à la place
+ * du lien vers la session, ✏️ toujours utilisable.
  */
 function renderPdsMessage(pds, session) {
   const editable = session ? session.status === 'in_progress' : true;
@@ -112,7 +115,9 @@ function renderPdsMessage(pds, session) {
           .setStyle(ButtonStyle.Secondary)
           .setLabel(String(pds.number).padStart(2, '0'))
           .setDisabled(true),
-        ...(session ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Session ATM').setURL(sessionUrl(session))] : []),
+        session
+          ? new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Session ATM').setURL(sessionUrl(session))
+          : new ButtonBuilder().setCustomId(`pds:nosession:${pds._id}`).setStyle(ButtonStyle.Secondary).setLabel('PDS spontanée').setDisabled(true),
       ),
     );
 
@@ -148,14 +153,17 @@ const pdsFolder = (sessionId) => `pds/${sessionId ?? 'hors-session'}`;
  * Le numéro repart à 1 chaque jour ; le jour est celui de la session (une session commencée à 23h
  * et finie à 1h compte pour le jour où elle a commencé), ou le jour même pour une PDS sans session.
  * @param {{ session?: object|null, agentIds?: string[], mallettes: number, attachment: object }} params
- *   session : PDS de la session (agents du dispatch) ; sinon agentIds : agents choisis (/pds-atm).
+ *   session : PDS de la session (agents du dispatch) ; sinon agentIds : agents choisis (/pds-atm), celui qui poste
+ *   la PDS étant ajouté en premier comme CO-ATM.
  */
 async function createPds(interaction, { session = null, agentIds = [], mallettes, attachment }) {
   const channel = await fetchPdsChannel(interaction.client);
   const image = await uploadImageFromUrl(attachment.url, pdsFolder(session?._id), squareCrop(attachment));
   const key = dayKey(session ? session.scheduledAt : new Date(), config.timezone);
   const guildId = session?.guildId ?? interaction.guildId;
-  const agents = session ? buildAgentLabels(interaction.guild, session) : buildMemberLabels(interaction.guild, agentIds);
+  const agents = session
+    ? buildAgentLabels(interaction.guild, session)
+    : buildMemberLabels(interaction.guild, agentIds, interaction.user.id);
 
   let pds = null;
   try {
