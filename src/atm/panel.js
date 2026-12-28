@@ -9,7 +9,8 @@ const {
 } = require('discord.js');
 const PdsAtm = require('../models/PdsAtm');
 const { config } = require('../config');
-const { STATUSES, VEHICLE_CAPACITY, findLabel } = require('./constants');
+const { STATUSES, VEHICLE_CAPACITY, findLabel, roleEmojis } = require('./constants');
+const { isNewcomer } = require('./experience');
 const { dayKey, toUnix } = require('../utils/date');
 const { separator } = require('../utils/v2');
 const EMOJI = require('../emoji');
@@ -111,7 +112,10 @@ const CONFIRMS = {
     text: [
       `## ${EMOJI.ATTENTION} Commencer la session ATM ?`,
       'Les agents présents sur le dispatch sont-ils **tous autour de la table** ?',
-      ...session.dispatch.map((agent) => `> - <@${agent.userId}>`),
+      ...session.dispatch.map((agent) => {
+        const emojis = roleEmojis(agent.roles, { newcomer: isNewcomer(session.guildId, agent.userId) });
+        return `> - <@${agent.userId}>${emojis.length ? ` ${emojis.join(' ')}` : ''}`;
+      }),
     ].join('\n'),
     button: button(`atm:pstartok:${id}`, ButtonStyle.Success, EMOJI.BOUTON_OUI_COMMENCER, 'Oui, ils sont tous là'),
   }),

@@ -74,13 +74,30 @@ const MAX_MALLETTES = 5;
  * L'ordre ici est l'ordre d'affichage des emojis à côté de l'agent.
  */
 const AGENT_ROLES = [
-  { value: 'chef', emoji: EMOJI.CO_ATM, label: "Chef d'opération de la mission" },
-  { value: 'co_atm', emoji: EMOJI.SUPERVISEUR, label: 'CO ATM (en cas du supervision)' },
-  { value: 'pompe', emoji: EMOJI.FUSIL_A_POMPE, label: 'Fusil à pompe' },
-  { value: 'conducteur', emoji: EMOJI.CONDUCTEUR, label: 'Conducteur' },
-  { value: 'moto', emoji: EMOJI.U2R, label: 'U2R' },
-  { value: 'nouveau', emoji: EMOJI.NOUVEAU, label: "Besoin d'explication" },
+  { value: 'chef', key: 'CO_ATM', emoji: EMOJI.CO_ATM, label: "Chef d'opération de la mission" },
+  { value: 'co_atm', key: 'SUPERVISEUR', emoji: EMOJI.SUPERVISEUR, label: 'CO ATM (en cas du supervision)' },
+  { value: 'pompe', key: 'FUSIL_A_POMPE', emoji: EMOJI.FUSIL_A_POMPE, label: 'Fusil à pompe' },
+  { value: 'conducteur', key: 'CONDUCTEUR', emoji: EMOJI.CONDUCTEUR, label: 'Conducteur' },
+  { value: 'moto', key: 'U2R', emoji: EMOJI.U2R, label: 'U2R' },
+  { value: 'nouveau', key: 'NOUVEAU', emoji: EMOJI.NOUVEAU, label: "Besoin d'explication" },
 ];
+
+/** Ordre des logos à côté d'un agent : celui du fusil à pompe toujours en dernier. */
+const DISPATCH_EMOJI_ORDER = [
+  ...AGENT_ROLES.filter((role) => role.value !== 'pompe'),
+  ...AGENT_ROLES.filter((role) => role.value === 'pompe'),
+];
+
+/**
+ * Logos d'un agent dans l'ordre (🛡️ 🧳 🚙 🏍️ 🆕, 🔫 en dernier).
+ * @param {string[]} roles Rôles de l'agent (ex : ['conducteur', 'pompe']).
+ * @param {{ newcomer?: boolean, plain?: boolean }} [options] newcomer : ajoute 🆕 ; plain : émojis normaux
+ *   (texte des listes de choix, qui n'affiche pas les émojis du serveur).
+ */
+function roleEmojis(roles, { newcomer = false, plain = false } = {}) {
+  const all = newcomer ? [...roles, 'nouveau'] : roles;
+  return DISPATCH_EMOJI_ORDER.filter((role) => all.includes(role.value)).map((role) => (plain ? EMOJI.plain[role.key] : role.emoji));
+}
 
 /** Nombre de lignes affichées au minimum dans « Agents sur dispatch ». */
 const DISPATCH_MIN_LINES = 4;
@@ -140,6 +157,8 @@ module.exports = {
   MAX_MALLETTES,
   PDS_CROP_RATIO,
   AGENT_ROLES,
+  DISPATCH_EMOJI_ORDER,
+  roleEmojis,
   DISPATCH_MIN_LINES,
   SUPERVISOR_RESPONSE_DELAY,
   SUPERVISOR_CHECK_INTERVAL,

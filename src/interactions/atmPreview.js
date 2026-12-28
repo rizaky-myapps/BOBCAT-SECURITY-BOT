@@ -25,7 +25,6 @@ const {
   isCoAtm,
   isKnownPlate,
   isManualFull,
-  memberName,
   publishSession,
   resolveVehicle,
   sessionUrl,
@@ -34,6 +33,7 @@ const {
 const { rememberPreview, sendSupervisionRequest } = require('../atm/supervision');
 const { ephemeralText, textMessage } = require('../utils/v2');
 const { logAction } = require('../utils/logger');
+const { PRIORITY, enqueue } = require('../utils/queue');
 const EMOJI = require('../emoji');
 
 const isIn = (list, value) => list.some((item) => item.value === value);
@@ -399,7 +399,7 @@ async function handleManualDriverButton(interaction, [id]) {
   const error = await checkManualAgents(interaction.guild, manualContext(draft, supervisorId), agents);
   if (error) return interaction.reply(ephemeralText(`${error}\nModifie les agents via « Gérer les agents à la main ».`));
 
-  const toOption = (userId) => ({ label: memberName(interaction.guild, userId), value: userId });
+  const toOption = (userId) => ({ label: agentLabel(interaction.guild, userId), value: userId });
   const bikers =
     agents.length > getAgentSlots({ supervisorId }).vehicleSeats
       ? agents.filter((userId) => isBiker(interaction.guild.members.cache.get(userId))).map(toOption)
@@ -521,7 +521,8 @@ async function sendSession(interaction, id, confirmed) {
   await interaction.deferUpdate();
   try {
     // La session est toujours postée tout de suite, même si elle est prévue dans plusieurs jours.
-    const { message } = await publishSession(interaction, claimed);
+    // File des actions : poster une session ATM (priorité 2).
+    const { message } = await enqueue(PRIORITY.POST, `Poster la session ATM de ${claimed.userId}`, () => publishSession(interaction, claimed));
     await interaction.editReply(textMessage(`${EMOJI.SUCCES} Session ATM publiée dans <#${message.channelId}> : ${message.url}`));
   } catch (error) {
     console.error('[ATM] Publication impossible :', error);

@@ -14,6 +14,7 @@ const { expirePendingRequests } = require('./atm/supervision');
 const { checkSupervisorRoles } = require('./atm/supervisorRoles');
 const { isDatabaseConnected, isNetworkError } = require('./database/mongoose');
 const { scheduleSeparators } = require('./gestion/separatorJob');
+const { isExperienceLoaded, loadExperience } = require('./atm/experience');
 const { logAction } = require('./utils/logger');
 
 /** Supprime les brouillons non envoyés créés il y a plus de 5h. */
@@ -45,6 +46,10 @@ function every(interval, name, task) {
  * l'heure prévue, annulation 10 min après « Maintenu »).
  */
 function startJobs(client) {
+  // Liste des membres ayant déjà fait une session ATM (logo 🆕), chargée dès que la base répond.
+  every(SESSION_CHECK_INTERVAL, 'Expérience ATM', async () => {
+    if (!isExperienceLoaded()) await loadExperience();
+  });
   every(DRAFT_CLEANUP_INTERVAL, 'Brouillons', deleteExpiredDrafts);
   every(DRAFT_CLEANUP_INTERVAL, 'Corbeille', moveClosedSessionsToBasket);
   every(SUPERVISOR_CHECK_INTERVAL, 'Supervision', () => expirePendingRequests(client));

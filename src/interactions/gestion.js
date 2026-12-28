@@ -7,6 +7,10 @@ const vehicles = require('../gestion/vehicles');
 const places = require('../gestion/places');
 const separators = require('../gestion/separators');
 const { openSupervisorModal } = require('../gestion/supervisors');
+const { MAX_EMPLOYEES, buildExperienceModal, getExperienceSelection } = require('../gestion/experience');
+const { getExperiencedIds, isExperienceLoaded, markExperienced, unmarkExperienced } = require('../atm/experience');
+const { getEmployeeIds } = require('../atm/service');
+const { config } = require('../config');
 const { ephemeralPanel, getDeleteSelection, normalizeSpaces } = require('../gestion/ui');
 const { ephemeralText } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
@@ -25,6 +29,40 @@ const handleMenuVehicles = async (interaction) =>
 const handleMenuSupervisors = (interaction) => openSupervisorModal(interaction);
 const handleMenuSeparators = async (interaction) =>
   interaction.reply(ephemeralPanel(await separators.renderSeparatorPanel(interaction.guild)));
+/** « Expérience ATM » : employés ayant déjà fait une session ATM (les autres ont le logo 🆕). */
+function handleMenuExperience(interaction) {
+  if (!config.roles.employees) {
+    return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Le rôle employés n'est pas configuré (\`BOBCAT_EMPLOYEES_ROLE_ID\` dans le .env).`));
+  }
+  if (!isExperienceLoaded()) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} La liste n'est pas encore chargée : réessaie dans un instant.`));
+  const employees = getEmployeeIds(interaction.guild);
+  if (!employees.length) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Aucun membre n'a le rôle employés.`));
+  const experienced = new Set(getExperiencedIds(interaction.guildId));
+  const options = employees.map((userId) => {
+    const member = interaction.guild.members.cache.get(userId);
+    return { label: member?.displayName ?? userId, value: userId, default: experienced.has(userId) };
+  });
+  return interaction.showModal(buildExperienceModal(options));
+}
+
+/** Enregistre la liste : cochés ajoutés, décochés retirés (seulement parmi les employés affichés). */
+async function handleExperienceModal(interaction) {
+  if (!isExperienceLoaded()) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} La liste n'est pas encore chargée : réessaie dans un instant.`));
+  const shown = getEmployeeIds(interaction.guild).slice(0, MAX_EMPLOYEES);
+  const selected = getExperienceSelection(interaction).filter((userId) => shown.includes(userId));
+  const added = await markExperienced(interaction.guildId, selected, 'manuel');
+  const removed = await unmarkExperienced(interaction.guildId, shown.filter((userId) => !selected.includes(userId)));
+  logAction('Expérience ATM', `Liste modifiée par ${who(interaction)} : ${added.length} ajouté(s), ${removed.length} retiré(s)`);
+  return interaction.reply(
+    ephemeralText(
+      [
+        `${EMOJI.SUCCES} **Expérience ATM mise à jour** : ${added.length} ajouté(s), ${removed.length} retiré(s).`,
+        `${getExperiencedIds(interaction.guildId).length} membre(s) ont déjà fait une session ATM ; les autres ont le logo ${EMOJI.NOUVEAU}.`,
+      ].join('\n'),
+    ),
+  );
+}
+
 const handleMenuUpr = (interaction) =>
   interaction.reply(ephemeralText(`${EMOJI.INFO} Agents UPR : cette partie sera définie plus tard.`));
 
@@ -274,6 +312,8 @@ module.exports = {
   handleMenuSupervisors,
   handleMenuSeparators,
   handleMenuUpr,
+  handleMenuExperience,
+  handleExperienceModal,
   handleVehiclePage,
   handleVehicleAddButton,
   handleVehicleAddModal,

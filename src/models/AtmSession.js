@@ -92,6 +92,8 @@ const atmSessionSchema = new Schema(
     },
     /** Historique des agents remplacés (retirés de la session). */
     replacements: [replacementSchema],
+    /** Messages de rappel / dispatch / « à dispatcher », supprimés au lancement ou à l'annulation. */
+    notices: [{ channelId: { type: String, required: true }, messageId: { type: String, required: true }, _id: false }],
 
     startedAt: { type: Date, default: null },
     endedAt: { type: Date, default: null },

@@ -50,6 +50,7 @@ function renderPreview(draft, guild, { picker } = {}) {
 
   const main = buildMainContainer(
     {
+      guildId: draft.guildId,
       scheduledAt: draft.scheduledAt,
       radio: draft.radio,
       tenue: draft.tenue,

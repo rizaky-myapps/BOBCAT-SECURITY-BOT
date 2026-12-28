@@ -14,7 +14,9 @@ const {
   VEHICLE_CAPACITY,
   VEHICLE_OTHER,
   VEHICLE_OTHER_CHOICE,
+  roleEmojis,
 } = require('./constants');
+const { isNewcomer } = require('./experience');
 const { dayKey, formatDateTime, getDayBounds } = require('../utils/date');
 const { logAction } = require('../utils/logger');
 const EMOJI = require('../emoji');
@@ -79,14 +81,14 @@ const memberName = (guild, userId) => {
 
 /**
  * Libellé d'un agent dans les listes du dispatching : pseudo suivi de ses habilitations,
- * ex : « Yvick Waler 🏍️ 🔫 », « Yvick Waler 🏍️ », « Yvick Waler 🔫 » (🏍️ U2R, 🔫 fusil à pompe, toujours en dernier).
+ * ex : « Yvick Waler 🏍️ 🔫 », « Yvick Waler 🏍️ 🆕 », « Yvick Waler 🔫 » (🏍️ U2R, 🆕 jamais fait de session ATM,
+ * 🔫 fusil à pompe, toujours en dernier).
  * Le texte d'une liste de choix n'affiche pas les émojis du serveur : émojis normaux (EMOJI.plain).
  */
 function agentLabel(guild, userId) {
   const member = guild.members.cache.get(userId);
-  const tags = [];
-  if (isBiker(member)) tags.push(EMOJI.plain.U2R);
-  if (hasRole(member, config.roles.fusilAPompe)) tags.push(EMOJI.plain.FUSIL_A_POMPE);
+  const roles = [...(isBiker(member) ? ['moto'] : []), ...(hasRole(member, config.roles.fusilAPompe) ? ['pompe'] : [])];
+  const tags = roleEmojis(roles, { newcomer: isNewcomer(guild.id, userId), plain: true });
   const suffix = tags.length ? ` ${tags.join(' ')}` : '';
   return `${truncate(member?.nickname ?? member?.displayName ?? userId, 100 - suffix.length)}${suffix}`;
 }

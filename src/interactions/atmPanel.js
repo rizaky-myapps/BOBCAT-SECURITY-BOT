@@ -45,7 +45,6 @@ const {
   isBiker,
   isKnownPlate,
   isVehicleUsed,
-  memberName,
   resolveVehicle,
   sessionUrl,
   syncSessionMessage,
@@ -57,6 +56,7 @@ const { isCloudinaryEnabled } = require('../services/cloudinary');
 const { toUnix } = require('../utils/date');
 const { ephemeralText, textMessage } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
+const { PRIORITY, enqueue } = require('../utils/queue');
 const EMOJI = require('../emoji');
 
 const AFTER = { returnDocument: 'after' };
@@ -220,7 +220,7 @@ async function finalizeDispatch(interaction, session, agents) {
   logAction('Session', `Dispatch de la session ${session._id} fait par ${who(interaction)} : ${dispatch.map((agent) => agent.userId).join(', ')}`);
   await syncSessionMessage(interaction.client, updated);
 
-  const notice = [`${EMOJI.SUCCES} Dispatch fait. Le bouton « Je suis disponible » est désormais inutilisable.`];
+  const notice = [`${EMOJI.SUCCES} Dispatch fait.`];
   await notifyNewAgents(interaction, updated, agents.map((agent) => agent.userId), notice);
   return interaction.update(await renderSessionPanel(updated, notice.join('\n')));
 }
@@ -255,7 +255,7 @@ async function handleDriverButton(interaction, [id]) {
     return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Sélectionne d’abord les agents avec « Dispatching ».`));
   }
 
-  const toOption = (userId) => ({ label: memberName(interaction.guild, userId), value: userId });
+  const toOption = (userId) => ({ label: agentLabel(interaction.guild, userId), value: userId });
   const bikers = needsBiker(session)
     ? session.pendingDispatch.filter((userId) => isBiker(interaction.guild.members.cache.get(userId))).map(toOption)
     : null;
@@ -488,7 +488,7 @@ async function handleRolesButton(interaction, [id]) {
   const session = await loadManageable(interaction, id, 'pending');
   if (!session || !(await requireAgents(interaction, session))) return;
   const agents = currentAgents(session);
-  const toOption = (userId) => ({ label: memberName(interaction.guild, userId), value: userId });
+  const toOption = (userId) => ({ label: agentLabel(interaction.guild, userId), value: userId });
   const needsMoto = agents.length > getAgentSlots(session).vehicleSeats;
   const bikers = needsMoto ? agents.filter((agent) => isBiker(interaction.guild.members.cache.get(agent.userId))).map((agent) => toOption(agent.userId)) : null;
   if (needsMoto && !bikers.length) {
@@ -680,10 +680,12 @@ async function handlePdsModal(interaction, [id]) {
     return interaction.update(await renderSessionPanel(session, `${EMOJI.ERREUR} Ajoute une photo (image) de l'emplacement de l'ATM.`));
   }
 
-  // L'envoi de la photo sur Cloudinary peut dépasser les 3 secondes accordées par Discord.
-  await interaction.deferUpdate();
+  // Chargement affiché le temps que la PDS se poste (file des actions, priorité 2 ; photo envoyée sur Cloudinary).
+  await interaction.update(await renderSessionPanel(session, `${EMOJI.ATTENTE} Envoi de la PDS en cours…`));
   try {
-    const { message } = await createPds(interaction, session, { mallettes, attachment });
+    const { message } = await enqueue(PRIORITY.POST, `Poster une PDS de la session ${session._id}`, () =>
+      createPds(interaction, session, { mallettes, attachment }),
+    );
     // Numéro de l'ATM sur la session (le numéro du jour reste affiché sur la PDS elle-même).
     const onSession = await PdsAtm.countDocuments({ sessionId: session._id });
     return interaction.editReply(

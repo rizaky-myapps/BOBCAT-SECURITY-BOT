@@ -20,10 +20,7 @@ async function handleAvailableButton(interaction, [id]) {
   if (session.status === 'in_progress') {
     return interaction.reply(ephemeralText(`${EMOJI.VERROUILLE} Cette session a déjà commencé.`));
   }
-  // Session dispatchée à la main avant d'être postée : on peut quand même voter (remplaçants possibles).
-  if (session.dispatchedAt && !session.manualDispatch) {
-    return interaction.reply(ephemeralText(`${EMOJI.VERROUILLE} Le dispatching de cette session est déjà fait.`));
-  }
+  // Le vote reste possible après le dispatching (remplaçants, agents en plus), jusqu'au commencement.
 
   const userId = interaction.user.id;
   if (userId === session.creatorId) {

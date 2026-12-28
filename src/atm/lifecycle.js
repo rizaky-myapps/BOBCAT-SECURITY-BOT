@@ -1,11 +1,14 @@
 const AtmSession = require('../models/AtmSession');
 const { CANCEL_NOT_STARTED, START_DEADLINE } = require('./constants');
+const { markExperienced } = require('./experience');
+const { deleteSessionNotices } = require('./notices');
 const { refreshSessionPds } = require('./pds');
 const { fetchRechercheChannel, moveToBasket, sessionLinkButton, syncSessionMessage } = require('./service');
 const { closeStartCheck } = require('./startCheck');
 const { toUnix } = require('../utils/date');
 const { textMessage } = require('../utils/v2');
 const { logAction } = require('../utils/logger');
+const { PRIORITY, enqueueInBackground } = require('../utils/queue');
 const EMOJI = require('../emoji');
 
 const AFTER = { returnDocument: 'after' };
@@ -30,6 +33,10 @@ async function cancelSession(client, sessionId, { reason, details = null, by = n
     session,
     by ? `${EMOJI.STATUT_ANNULEE} **Session annulée** par <@${by}>.` : `${EMOJI.EXPIRE} **Session non commencée dans les 10 minutes : annulée.**`,
   );
+  // Rappels / dispatch / « à dispatcher » supprimés en dernier (file des actions, priorité 5).
+  enqueueInBackground(PRIORITY.CLEANUP, `Supprimer les rappels de la session annulée ${session._id}`, () =>
+    deleteSessionNotices(client, session),
+  );
   await moveToBasket(session);
   return session;
 }
@@ -46,6 +53,9 @@ async function startSession(client, sessionId) {
 
   await syncSessionMessage(client, session);
   await closeStartCheck(client, session, `${EMOJI.SESSION_COMMENCEE} **Session commencée.**`);
+  enqueueInBackground(PRIORITY.CLEANUP, `Supprimer les rappels de la session commencée ${session._id}`, () =>
+    deleteSessionNotices(client, session),
+  );
   return session;
 }
 
@@ -59,8 +69,15 @@ async function finishSession(client, sessionId) {
   if (!session) return null;
   logAction('Session', `Session ${session._id} terminée`);
 
+  // Tout le dispatch a maintenant fait une session ATM : plus de logo 🆕.
+  await markExperienced(session.guildId, session.dispatch.map((agent) => agent.userId), 'session', session._id).catch((error) =>
+    console.error('[Expérience ATM] Mise à jour impossible :', error),
+  );
   await syncSessionMessage(client, session);
-  await refreshSessionPds(client, session);
+  // ✏️ des PDS désactivés en dernier (file des actions, priorité 5).
+  enqueueInBackground(PRIORITY.CLEANUP, `Fin de la session ${session._id} : désactiver les ✏️ des PDS`, () =>
+    refreshSessionPds(client, session),
+  );
   await moveToBasket(session);
   return session;
 }

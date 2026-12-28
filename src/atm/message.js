@@ -16,7 +16,9 @@ const {
   STATUSES,
   TENUES,
   findLabel,
+  roleEmojis,
 } = require('./constants');
+const { isNewcomer } = require('./experience');
 const { toUnix } = require('../utils/date');
 const { separator } = require('../utils/v2');
 const EMOJI = require('../emoji');
@@ -26,24 +28,21 @@ const MAX_AVAILABLE_SHOWN = 60;
 /** Valeur affichée tant qu'une information n'est pas renseignée (aperçu). */
 const EMPTY = '...';
 
-/** Ordre des logos à côté d'un agent : celui du fusil à pompe toujours en dernier. */
-const DISPATCH_EMOJI_ORDER = [
-  ...AGENT_ROLES.filter((role) => role.value !== 'pompe'),
-  ...AGENT_ROLES.filter((role) => role.value === 'pompe'),
-];
-
-function formatDispatchLines(dispatch) {
+/** Agents sur dispatch, avec leurs logos (🆕 s'ils n'ont encore jamais fait de session ATM). */
+function formatDispatchLines(dispatch, guildId) {
   const lines = dispatch.map((agent) => {
-    const emojis = DISPATCH_EMOJI_ORDER.filter((role) => agent.roles.includes(role.value)).map((role) => role.emoji);
+    const emojis = roleEmojis(agent.roles, { newcomer: isNewcomer(guildId, agent.userId) });
     return `> - <@${agent.userId}>${emojis.length ? ` ${emojis.join(' ')}` : ''}`;
   });
   while (lines.length < DISPATCH_MIN_LINES) lines.push(`> - ${EMPTY}`);
   return lines.join('\n');
 }
 
-function formatAvailableLines(available) {
+function formatAvailableLines(available, guildId) {
   if (!available.length) return '> *Aucun agent disponible pour le moment.*';
-  const lines = available.slice(0, MAX_AVAILABLE_SHOWN).map((userId) => `> - <@${userId}>`);
+  const lines = available
+    .slice(0, MAX_AVAILABLE_SHOWN)
+    .map((userId) => `> - <@${userId}>${isNewcomer(guildId, userId) ? ` ${EMOJI.NOUVEAU}` : ''}`);
   if (available.length > MAX_AVAILABLE_SHOWN) {
     lines.push(`> - *… et ${available.length - MAX_AVAILABLE_SHOWN} autre(s)*`);
   }
@@ -52,7 +51,7 @@ function formatAvailableLines(available) {
 
 /**
  * Texte principal de la session.
- * @param {{ scheduledAt?: Date|null, radio?: string|null, tenue?: string|null, vehicle?: string|null,
+ * @param {{ guildId: string, scheduledAt?: Date|null, radio?: string|null, tenue?: string|null, vehicle?: string|null,
  *   pingMention?: string|null, status: string, dispatch: object[] }} data
  */
 function buildMainText(data) {
@@ -71,7 +70,7 @@ function buildMainText(data) {
     `> **Heure :** ${ts ? `<t:${ts}:t> <t:${ts}:R>` : EMPTY}`,
     '',
     '- **__Agents sur dispatch :__**',
-    formatDispatchLines(data.dispatch),
+    formatDispatchLines(data.dispatch, data.guildId),
     '',
     '- **__Informations :__**',
     `> **Radio :** ${code(radio)}`,
@@ -138,15 +137,14 @@ function renderSessionMessage(session) {
   const closed = CLOSED_STATUSES.includes(session.status);
   const accentColor = session.status === 'cancelled' ? CANCELLED_ACCENT_COLOR : null;
 
-  // --- Bloc « Agent(s) disponible(s) » + bouton « Je suis disponible » (inutilisable après le dispatching
-  //     par les votes ou une fois la session commencée ; toujours utilisable si la session a été dispatchée
-  //     à la main avant d'être postée, pour avoir des remplaçants) ---
-  const votesOpen = !closed && session.status !== 'in_progress' && (!session.dispatchedAt || session.manualDispatch);
-  const manualAgents = session.dispatch.filter(
+  // --- Bloc « Agent(s) disponible(s) » + bouton « Je suis disponible » : utilisable jusqu'au commencement de
+  //     la session, même après le dispatching (remplaçants / agents en plus) ---
+  const votesOpen = !closed && session.status !== 'in_progress';
+  const agentCount = session.dispatch.filter(
     (agent) => agent.userId !== session.creatorId && agent.userId !== session.supervisorId,
   ).length;
   const fullNotice =
-    votesOpen && session.manualDispatch && manualAgents >= MANUAL_FULL_AGENTS
+    votesOpen && agentCount >= MANUAL_FULL_AGENTS
       ? '\n-# La session est complète, mais tu peux toujours te mettre disponible.'
       : '';
 
@@ -156,7 +154,7 @@ function renderSessionMessage(session) {
     new SectionBuilder()
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
-          `## - Agent(s) disponible(s) :\n${formatAvailableLines(session.available)}${fullNotice}`,
+          `## - Agent(s) disponible(s) :\n${formatAvailableLines(session.available, session.guildId)}${fullNotice}`,
         ),
       )
       .setButtonAccessory(

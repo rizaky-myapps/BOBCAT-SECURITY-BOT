@@ -2,6 +2,7 @@ const { ContainerBuilder, MessageFlags, SectionBuilder, TextDisplayBuilder } = r
 const AtmSession = require('../models/AtmSession');
 const { CANCEL_NO_AGENTS, DISPATCH_CHECK_BEFORE, DISPATCH_REMINDER_BEFORE } = require('./constants');
 const { cancelSession } = require('./lifecycle');
+const { rememberNotice } = require('./notices');
 const { fetchRechercheChannel, getMinAgents, sessionLinkButton } = require('./service');
 const { fetchCoAtmChannel } = require('./supervision');
 const { toUnix } = require('../utils/date');
@@ -23,7 +24,8 @@ async function pingCoAtmForDispatch(client, session) {
     { buttons: [sessionLinkButton(session)] },
   );
   const channel = await fetchCoAtmChannel(client);
-  await channel.send({ ...message, allowedMentions: { users: [session.creatorId] } });
+  const sent = await channel.send({ ...message, allowedMentions: { users: [session.creatorId] } });
+  await rememberNotice(session._id, sent);
   logAction('Rappel', `CO-ATM ${session.creatorId} pingé pour faire le dispatch de la session ${session._id}`);
 }
 
@@ -121,7 +123,8 @@ async function sendDispatchReminders(client) {
     );
     try {
       const channel = await fetchRechercheChannel(client, session);
-      await channel.send({ ...message, allowedMentions: { users: agents } });
+      const sent = await channel.send({ ...message, allowedMentions: { users: agents } });
+      await rememberNotice(session._id, sent);
       logAction('Rappel', `Rappel 15 min envoyé pour la session ${session._id} (${agents.length} agent(s))`);
     } catch (error) {
       console.error('[Sessions] Envoi du rappel impossible :', error);
@@ -154,6 +157,7 @@ async function notifyDispatchedAgents(client, session, userIds) {
       components: [separator(), container, separator()],
       allowedMentions: { users: userIds },
     });
+    await rememberNotice(session._id, sent);
     logAction('Dispatch', `Agents prévenus de leur dispatch sur la session ${session._id} : ${userIds.join(', ')} (${sent.url})`);
     return sent;
   } catch (error) {

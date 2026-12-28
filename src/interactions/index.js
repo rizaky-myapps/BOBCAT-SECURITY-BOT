@@ -82,6 +82,8 @@ const componentHandlers = {
   'ges:sup': gestion.handleMenuSupervisors,
   'ges:sep': gestion.handleMenuSeparators,
   'ges:upr': gestion.handleMenuUpr,
+  'ges:exp': gestion.handleMenuExperience,
+  'exp:save': gestion.handleExperienceModal,
   'veh:page': gestion.handleVehiclePage,
   'veh:add': gestion.handleVehicleAddButton,
   'veh:addsub': gestion.handleVehicleAddModal,

@@ -4,6 +4,7 @@ const { config } = require('../config');
 const { isDatabaseConnected } = require('../database/mongoose');
 const { formatDate, formatDateTime, parseDateTime } = require('../utils/date');
 const { logAction } = require('../utils/logger');
+const { PRIORITY, enqueue } = require('../utils/queue');
 
 /** Envoi tous les dimanches à 23:59:59 (fuseau du .env). */
 const SEND_DAY = 0; // dimanche
@@ -69,7 +70,8 @@ function scheduleSeparators(client, from = Date.now()) {
   logAction('Séparateurs', `Prochain envoi le ${formatDateTime(next, config.timezone)}:${SEND_SECONDS}`);
   setTimeout(async () => {
     try {
-      if (isDatabaseConnected()) await sendSeparators(client);
+      // File des actions : poster les séparateurs (priorité 2).
+      if (isDatabaseConnected()) await enqueue(PRIORITY.POST, 'Poster les séparateurs', () => sendSeparators(client));
       else console.warn('[Séparateurs] Base de données injoignable : envoi de cette semaine annulé.');
     } catch (error) {
       console.error('[Séparateurs] Erreur :', error);

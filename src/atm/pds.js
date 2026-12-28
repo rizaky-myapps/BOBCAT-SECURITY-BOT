@@ -11,7 +11,8 @@ const {
 } = require('discord.js');
 const PdsAtm = require('../models/PdsAtm');
 const { config } = require('../config');
-const { PDS_CROP_RATIO } = require('./constants');
+const { PDS_CROP_RATIO, roleEmojis } = require('./constants');
+const { isNewcomer } = require('./experience');
 const { sessionUrl } = require('./service');
 const { deleteImage, uploadImageFromUrl } = require('../services/cloudinary');
 const { dayKey, formatDate } = require('../utils/date');
@@ -30,12 +31,16 @@ function formatAgentName(nickname) {
   return nickname.trim();
 }
 
-/** Agents de la session (texte, sans mention), d'après leur surnom sur le serveur. Motard : 🏍️. */
+/**
+ * Agents de la session (texte, sans mention), d'après leur surnom sur le serveur, avec leurs logos comme dans le
+ * dispatch : 🛡️ CO-ATM, 🧳 superviseur, 🚙 conducteur, 🏍️ U2R, 🆕 première session ATM, 🔫 fusil à pompe en dernier.
+ */
 function buildAgentLabels(guild, session) {
   return session.dispatch.map((agent) => {
     const member = guild.members.cache.get(agent.userId);
     const name = formatAgentName(member?.nickname ?? member?.displayName ?? agent.userId);
-    return agent.roles.includes('moto') ? `${name} ${EMOJI.U2R}` : name;
+    const emojis = roleEmojis(agent.roles, { newcomer: isNewcomer(session.guildId, agent.userId) });
+    return emojis.length ? `${name} ${emojis.join(' ')}` : name;
   });
 }
 
