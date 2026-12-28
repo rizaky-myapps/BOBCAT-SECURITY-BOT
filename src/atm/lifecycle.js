@@ -1,6 +1,6 @@
 const AtmSession = require('../models/AtmSession');
 const { CANCEL_NOT_STARTED, START_DEADLINE } = require('./constants');
-const { markExperienced } = require('./experience');
+const { isNewcomer, markExperienced } = require('./experience');
 const { deleteSessionNotices } = require('./notices');
 const { refreshSessionPds } = require('./pds');
 const { fetchRechercheChannel, moveToBasket, sessionLinkButton, syncSessionMessage } = require('./service');
@@ -69,8 +69,12 @@ async function finishSession(client, sessionId) {
   if (!session) return null;
   logAction('Session', `Session ${session._id} terminée`);
 
-  // Tout le dispatch a maintenant fait une session ATM : plus de logo 🆕.
-  await markExperienced(session.guildId, session.dispatch.map((agent) => agent.userId), 'session', session._id).catch((error) =>
+  // Ceux qui faisaient leur première session gardent le 🆕 sur le message de cette session…
+  const dispatchIds = session.dispatch.map((agent) => agent.userId);
+  session.newcomers = dispatchIds.filter((userId) => isNewcomer(session.guildId, userId));
+  await AtmSession.updateOne({ _id: session._id }, { $set: { newcomers: session.newcomers } });
+  // …mais tout le dispatch a maintenant fait une session ATM : plus de 🆕 sur les suivantes.
+  await markExperienced(session.guildId, dispatchIds, 'session', session._id).catch((error) =>
     console.error('[Expérience ATM] Mise à jour impossible :', error),
   );
   await syncSessionMessage(client, session);

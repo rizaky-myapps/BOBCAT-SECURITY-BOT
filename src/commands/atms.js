@@ -3,11 +3,11 @@ const { renderSessionAtmMenu } = require('../atm/sessionMenu');
 
 module.exports = {
   data: new SlashCommandBuilder()
-    .setName('session-atm')
-    .setDescription('Prévoir une session ATM ou faire une PDS spontanée')
+    .setName('atms')
+    .setDescription('Session ATM ou PDS spontanée')
     .setContexts(InteractionContextType.Guild),
 
-  /** Message avec deux boutons : « PDS spontanée » et « Prévoir une session ATM ». */
+  /** Message avec une liste : « Poster une session ATM » ou « Remplir un ATM uniquement » (PDS spontanée). */
   async execute(interaction) {
     return interaction.reply(renderSessionAtmMenu());
   },

@@ -4,6 +4,7 @@ const {
   ButtonStyle,
   ContainerBuilder,
   MessageFlags,
+  StringSelectMenuBuilder,
   TextDisplayBuilder,
 } = require('discord.js');
 const AtmDraft = require('../models/AtmDraft');
@@ -24,14 +25,24 @@ const v2 = (container) => ({
   allowedMentions: { parse: [] },
 });
 
-/** Message de /session-atm : faire une PDS spontanée ou prévoir une session ATM. */
+/** Choix du message de /atms. */
+const MENU_CHOICES = [
+  { label: 'Poster une session ATM', value: 'session', description: 'Sélectionne cette option si tu souhaites programmer une session ATM' },
+  { label: 'Remplir un ATM uniquement', value: 'pds', description: 'Sélectionne cette option uniquement si tu remplis 1 seul ATM' },
+];
+
+/** Message de /atms : poster une session ATM ou remplir un ATM uniquement (PDS spontanée). */
 function renderSessionAtmMenu() {
   const container = new ContainerBuilder()
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent('## Session ATM\nQue veux-tu faire ?'))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent('- **Que souhaites-tu faire ?**'))
     .addActionRowComponents(
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('satm:pds').setStyle(ButtonStyle.Secondary).setLabel('PDS spontanée'),
-        new ButtonBuilder().setCustomId('satm:plan').setStyle(ButtonStyle.Primary).setLabel('Prévoir une session ATM'),
+        new StringSelectMenuBuilder()
+          .setCustomId('satm:menu')
+          .setPlaceholder('Sélectionne ta réponse')
+          .setMinValues(1)
+          .setMaxValues(1)
+          .addOptions(MENU_CHOICES),
       ),
     );
   const message = v2(container);
@@ -39,7 +50,7 @@ function renderSessionAtmMenu() {
 }
 
 /**
- * Affiche l'aperçu de la session (brouillon réutilisé s'il existe), à la place du message de /session-atm
+ * Affiche l'aperçu de la session (brouillon réutilisé s'il existe), à la place du message de /atms
  * ou du message d'avertissement (« Poster quand même »).
  */
 async function showPreview(interaction) {
@@ -89,17 +100,17 @@ function renderBeforePreview(today) {
 }
 
 /**
- * Bouton « Prévoir une session ATM » : aperçu de la session ; si le membre dirige / participe déjà à une
+ * « Poster une session ATM » : aperçu de la session ; si le membre dirige / participe déjà à une
  * session aujourd'hui, il en est d'abord informé.
  */
-async function handlePlanSessionButton(interaction) {
+async function handlePlanSession(interaction) {
   const today = await findTodaySessionsForUser(interaction.guildId, interaction.user.id);
   if (today.length) return interaction.update(renderBeforePreview(today));
   return showPreview(interaction);
 }
 
-/** Bouton « PDS spontanée » : modal (1 à 4 agents parmi les employés, mallettes, photo de l'ATM). */
-async function handleStandalonePdsButton(interaction) {
+/** « Remplir un ATM uniquement » (PDS spontanée) : modal (1 à 4 agents parmi les employés, mallettes, photo de l'ATM). */
+async function handleStandalonePds(interaction) {
   if (!config.roles.employees) {
     return interaction.reply(
       ephemeralText(`${EMOJI.ERREUR} Le rôle employés n'est pas configuré (\`BOBCAT_EMPLOYEES_ROLE_ID\` dans le .env).`),
@@ -114,4 +125,11 @@ async function handleStandalonePdsButton(interaction) {
   return interaction.showModal(buildStandalonePdsModal(options));
 }
 
-module.exports = { handlePlanSessionButton, handleStandalonePdsButton, renderSessionAtmMenu, showPreview };
+/** Choix dans la liste du message de /atms. */
+async function handleSessionMenuSelect(interaction) {
+  const [choice] = interaction.values;
+  if (choice === 'pds') return handleStandalonePds(interaction);
+  return handlePlanSession(interaction);
+}
+
+module.exports = { handleSessionMenuSelect, renderSessionAtmMenu, showPreview };

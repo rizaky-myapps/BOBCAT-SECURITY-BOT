@@ -1,6 +1,6 @@
 {
   "commands": {
-    "session-atm": true,
+    "atms": true,
     "Supprimer la PDS": true,
     "patrouille": true,
     "gestion": true

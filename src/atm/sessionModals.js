@@ -68,7 +68,7 @@ function buildDispatchModal(session, options, slots) {
 const MANUAL_FIELDS = Array.from({ length: 5 }, (_, i) => `${FIELDS.manualAgents}_${i + 1}`);
 
 /**
- * Modal « Gérer les agents à la main » de l'aperçu de /session-atm : membres ayant le rôle employés (pas les bots),
+ * Modal « Gérer les agents à la main » de l'aperçu de /atms : membres ayant le rôle employés (pas les bots),
  * qu'ils aient voté ou non. Laisser vide : la session sera dispatchée à partir des votes.
  * @param {{ label: string, value: string }[]} employees
  * @param {string[]} selectedIds Agents déjà choisis.
@@ -238,13 +238,13 @@ function buildPdsModal(session) {
     );
 }
 
-/** Listes d'agents du modal « PDS spontanée » de /session-atm (25 employés par liste ; 3 listes + mallettes + photo = 5 champs). */
+/** Listes d'agents du modal « PDS spontanée » de /atms (25 employés par liste ; 3 listes + mallettes + photo = 5 champs). */
 const STANDALONE_AGENT_FIELDS = ['pds_agents_1', 'pds_agents_2', 'pds_agents_3'];
 /** Nombre d'agents d'une PDS faite sans session. */
 const STANDALONE_MAX_AGENTS = 4;
 
 /**
- * Modal « PDS spontanée » de /session-atm (PDS sans session) : 1 à 4 agents parmi les employés, mallettes, photo de l'ATM.
+ * Modal « PDS spontanée » de /atms (PDS sans session) : 1 à 4 agents parmi les employés, mallettes, photo de l'ATM.
  * @param {{ label: string, value: string }[]} employees
  */
 function buildStandalonePdsModal(employees) {
@@ -269,7 +269,7 @@ function buildStandalonePdsModal(employees) {
   return modal.addLabelComponents(mallettesLabel(), photoLabel("Emplacement de l'ATM", 'Photo de l’emplacement du distributeur.', true));
 }
 
-/** Agents choisis dans le modal « PDS spontanée » de /session-atm. */
+/** Agents choisis dans le modal « PDS spontanée » de /atms. */
 const getStandaloneAgents = (interaction) => [
   ...new Set(STANDALONE_AGENT_FIELDS.flatMap((id) => interaction.fields.fields.get(id)?.values ?? [])),
 ];

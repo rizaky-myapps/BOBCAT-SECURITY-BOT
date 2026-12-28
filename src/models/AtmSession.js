@@ -83,7 +83,7 @@ const atmSessionSchema = new Schema(
     dispatchedAt: { type: Date, default: null },
     /** Agents choisis dans le 1er modal « Dispatching », en attente du choix du conducteur. */
     pendingDispatch: [{ type: String }],
-    /** Dispatch fait à la main dans l'aperçu de /session-atm, avant de poster la session : pas de ping au dispatch. */
+    /** Dispatch fait à la main dans l'aperçu de /atms, avant de poster la session : pas de ping au dispatch. */
     manualDispatch: { type: Boolean, default: false },
     /** Remplacement en cours : agents à retirer du dispatch, avec la raison (avant le choix des remplaçants). */
     pendingReplacement: {
@@ -92,6 +92,11 @@ const atmSessionSchema = new Schema(
     },
     /** Historique des agents remplacés (retirés de la session). */
     replacements: [replacementSchema],
+    /**
+     * Agents du dispatch qui faisaient leur première session ATM : relevés à la fin de la session, ils gardent le
+     * logo 🆕 sur le message de cette session (il ne s'affiche plus sur les suivantes).
+     */
+    newcomers: [{ type: String }],
     /** Messages de rappel / dispatch / « à dispatcher », supprimés au lancement ou à l'annulation. */
     notices: [{ channelId: { type: String, required: true }, messageId: { type: String, required: true }, _id: false }],
 

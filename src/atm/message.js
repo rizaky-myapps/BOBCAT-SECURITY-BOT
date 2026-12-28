@@ -28,10 +28,14 @@ const MAX_AVAILABLE_SHOWN = 60;
 /** Valeur affichée tant qu'une information n'est pas renseignée (aperçu). */
 const EMPTY = '...';
 
-/** Agents sur dispatch, avec leurs logos (🆕 s'ils n'ont encore jamais fait de session ATM). */
-function formatDispatchLines(dispatch, guildId) {
+/**
+ * Agents sur dispatch, avec leurs logos (🆕 s'ils n'ont encore jamais fait de session ATM).
+ * @param {string[]|null} newcomers Session terminée : agents qui y faisaient leur première session (🆕 gardé).
+ */
+function formatDispatchLines(dispatch, guildId, newcomers = null) {
   const lines = dispatch.map((agent) => {
-    const emojis = roleEmojis(agent.roles, { newcomer: isNewcomer(guildId, agent.userId) });
+    const newcomer = newcomers ? newcomers.includes(agent.userId) : isNewcomer(guildId, agent.userId);
+    const emojis = roleEmojis(agent.roles, { newcomer });
     return `> - <@${agent.userId}>${emojis.length ? ` ${emojis.join(' ')}` : ''}`;
   });
   while (lines.length < DISPATCH_MIN_LINES) lines.push(`> - ${EMPTY}`);
@@ -70,7 +74,7 @@ function buildMainText(data) {
     `> **Heure :** ${ts ? `<t:${ts}:t> <t:${ts}:R>` : EMPTY}`,
     '',
     '- **__Agents sur dispatch :__**',
-    formatDispatchLines(data.dispatch, data.guildId),
+    formatDispatchLines(data.dispatch, data.guildId, data.status === 'done' ? (data.newcomers ?? []) : null),
     '',
     '- **__Informations :__**',
     `> **Radio :** ${code(radio)}`,

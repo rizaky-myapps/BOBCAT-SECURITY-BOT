@@ -47,7 +47,7 @@ function buildAgentLabels(guild, session) {
 }
 
 /**
- * Agents d'une PDS faite sans session (« PDS spontanée » de /session-atm), d'après leur surnom sur le serveur. Celui qui poste la PDS
+ * Agents d'une PDS faite sans session (« PDS spontanée » de /atms), d'après leur surnom sur le serveur. Celui qui poste la PDS
  * est en premier avec le logo du CO-ATM (🛡️), comme dans une session ; logos 🆕 (première session ATM) et
  * 🔫 (rôle fusil à pompe).
  */
@@ -80,7 +80,7 @@ const isStandaloneEditable = (pds) =>
 /**
  * Message (Components V2) d'une PDS ATM.
  * PDS d'une session : immatriculation et lien vers la session ; le bouton ✏️ n'est utilisable que tant que la
- * session est en cours. PDS sans session (« PDS spontanée » de /session-atm) : pas d'immatriculation, bouton grisé « PDS spontanée » à la place
+ * session est en cours. PDS sans session (« PDS spontanée » de /atms) : pas d'immatriculation, bouton grisé « PDS spontanée » à la place
  * du lien vers la session, ✏️ utilisable pendant 15 min.
  */
 function renderPdsMessage(pds, session) {
@@ -160,7 +160,7 @@ const pdsFolder = (sessionId) => `pds/${sessionId ?? 'hors-session'}`;
  * Le numéro repart à 1 chaque jour ; le jour est celui de la session (une session commencée à 23h
  * et finie à 1h compte pour le jour où elle a commencé), ou le jour même pour une PDS sans session.
  * @param {{ session?: object|null, agentIds?: string[], mallettes: number, attachment: object }} params
- *   session : PDS de la session (agents du dispatch) ; sinon agentIds : agents choisis (« PDS spontanée » de /session-atm), celui qui poste
+ *   session : PDS de la session (agents du dispatch) ; sinon agentIds : agents choisis (« PDS spontanée » de /atms), celui qui poste
  *   la PDS étant ajouté en premier comme CO-ATM.
  */
 async function createPds(interaction, { session = null, agentIds = [], mallettes, attachment }) {

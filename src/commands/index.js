@@ -4,10 +4,10 @@ const { logAction } = require('../utils/logger');
 const supprimerPds = require('./supprimerPds');
 const patrouille = require('./patrouille');
 const gestion = require('./gestion');
-const sessionAtm = require('./sessionAtm');
+const atms = require('./atms');
 
 /** Commandes du bot : commandes slash et commande du menu contextuel des messages. */
-const ALL_COMMANDS = [sessionAtm, supprimerPds, patrouille, gestion];
+const ALL_COMMANDS = [atms, supprimerPds, patrouille, gestion];
 
 /** Section « commands » d'un fichier de configuration JSON. */
 function readCommands(file) {

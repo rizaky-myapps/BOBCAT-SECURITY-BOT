@@ -36,7 +36,7 @@ const previewAgents = (draft) =>
   draft.manualDriverId ? getManualAgents(draft) : (draft.manualAgents ?? []).map((userId) => ({ userId }));
 
 /**
- * Aperçu (éphémère) du message qui sera envoyé par /session-atm.
+ * Aperçu (éphémère) du message qui sera envoyé par /atms.
  * La liste des agents disponibles est remplacée par les boutons de configuration.
  * @param {import('../models/AtmDraft')} draft
  * @param {import('discord.js').Guild} guild Serveur (rôles du créateur et logos des agents)

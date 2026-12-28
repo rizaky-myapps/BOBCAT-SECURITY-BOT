@@ -1,5 +1,5 @@
 const { commands } = require('../commands');
-const { handlePlanSessionButton, handleStandalonePdsButton, showPreview } = require('../atm/sessionMenu');
+const { handleSessionMenuSelect, showPreview } = require('../atm/sessionMenu');
 const preview = require('./atmPreview');
 const panel = require('./atmPanel');
 const {
@@ -21,10 +21,9 @@ const EMOJI = require('../emoji');
  * Routage des composants / modals par préfixe de custom_id ("<namespace>:<action>:<arguments...>").
  */
 const componentHandlers = {
-  // /session-atm : « PDS spontanée » / « Prévoir une session ATM »
-  'satm:pds': handleStandalonePdsButton,
-  'satm:plan': handlePlanSessionButton,
-  // Aperçu de la session (« Prévoir une session ATM »)
+  // /atms : « Poster une session ATM » / « Remplir un ATM uniquement »
+  'satm:menu': handleSessionMenuSelect,
+  // Aperçu de la session (« Poster une session ATM »)
   'atm:info': preview.handleInfoButton,
   'atm:infosub': preview.handleInfoModal,
   'atm:date': preview.handleDateButton,

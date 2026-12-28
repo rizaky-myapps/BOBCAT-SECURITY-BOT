@@ -126,7 +126,7 @@ async function updateRequestMessage(client, draft, request) {
 const previewWebhooks = new Map();
 const WEBHOOK_LIFETIME = 14 * 60 * 1000;
 
-/** À appeler après chaque réponse qui affiche l'aperçu (commande /session-atm, mise à jour par bouton ou modal). */
+/** À appeler après chaque réponse qui affiche l'aperçu (commande /atms, mise à jour par bouton ou modal). */
 function rememberPreview(interaction, draft) {
   previewWebhooks.set(draft._id.toString(), {
     webhook: interaction.webhook,
@@ -136,7 +136,7 @@ function rememberPreview(interaction, draft) {
 
 /**
  * Met à jour l'aperçu du créateur et lui envoie un message (si l'aperçu est encore joignable).
- * Sinon, il retrouvera l'état à jour en relançant /session-atm (son brouillon est réutilisé).
+ * Sinon, il retrouvera l'état à jour en relançant /atms (son brouillon est réutilisé).
  */
 async function notifyCreator(client, draft, notice) {
   const id = draft._id.toString();
