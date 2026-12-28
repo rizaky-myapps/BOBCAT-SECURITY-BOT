@@ -99,17 +99,20 @@ async function handlePdsDeleteCancel(interaction) {
 }
 
 /**
- * Validation du modal « PDS spontanée » de /atms (PDS sans session) : agents (1 à 4 employés), mallettes, photo.
+ * Validation du modal « PDS spontanée » de /atms (PDS sans session) : agents (jusqu'à 3 employés, en plus de celui
+ * qui poste, CO-ATM), mallettes, photo.
  * Chargement affiché le temps que la PDS se poste (file des actions, priorité 2).
  */
 async function handleStandalonePdsModal(interaction) {
   const agents = getStandaloneAgents(interaction);
   const mallettes = Number(interaction.fields.getStringSelectValues(FIELDS.mallettes)[0]);
   const [attachment] = getUploadedFiles(interaction, FIELDS.photo);
-  const employees = getEmployeeIds(interaction.guild);
+  const employees = getEmployeeIds(interaction.guild, [interaction.user.id]);
 
   let error = null;
-  if (agents.length < 1 || agents.length > STANDALONE_MAX_AGENTS) error = `${EMOJI.ERREUR} Sélectionne entre 1 et ${STANDALONE_MAX_AGENTS} agents.`;
+  if (agents.length > STANDALONE_MAX_AGENTS) {
+    error = `${EMOJI.ERREUR} Sélectionne au maximum ${STANDALONE_MAX_AGENTS} agents (tu es ajouté automatiquement comme CO-ATM).`;
+  }
   else if (agents.some((userId) => !employees.includes(userId))) error = `${EMOJI.ERREUR} Les agents doivent avoir le rôle employés.`;
   else if (!Number.isInteger(mallettes) || mallettes < 1 || mallettes > MAX_MALLETTES) error = `${EMOJI.ERREUR} Nombre de mallettes invalide.`;
   else if (!attachment?.contentType?.startsWith('image/')) error = `${EMOJI.ERREUR} Ajoute une photo (image) de l'emplacement de l'ATM.`;

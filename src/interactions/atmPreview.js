@@ -5,7 +5,7 @@ const { config } = require('../config');
 const { MIN_POST_DELAY, RADIOS, TENUES, VEHICLE_OTHER } = require('../atm/constants');
 const { FIELDS, buildInfoModal, buildSupervisorChoiceModal, truncate } = require('../atm/modals');
 const { getPickerState, isSlotAvailable, toSlot } = require('../atm/datePicker');
-const { isDraftComplete, isRequestPending, renderPreview, renderSendConfirm } = require('../atm/preview');
+const { hasGeneralInfo, isDraftComplete, isRequestPending, renderPreview, renderSendConfirm } = require('../atm/preview');
 const { buildDriverModal, buildManualAgentsModal, getManualSelection } = require('../atm/sessionModals');
 const {
   agentLabel,
@@ -349,6 +349,9 @@ async function handleManualButton(interaction, [id]) {
   const draft = await loadEditableDraft(interaction, id);
   if (!draft) return;
   if (!draft.scheduledAt) return interaction.reply(ephemeralText(NO_DATE_MESSAGE));
+  if (!hasGeneralInfo(draft)) {
+    return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Remplis d'abord les informations générales (tenue, radio, véhicule).`));
+  }
   if (!config.roles.employees) {
     return interaction.reply(
       ephemeralText(`${EMOJI.ERREUR} Le rôle employés n'est pas configuré (\`BOBCAT_EMPLOYEES_ROLE_ID\` dans le .env).`),

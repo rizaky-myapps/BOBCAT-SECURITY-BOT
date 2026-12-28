@@ -23,10 +23,11 @@ const isRequestPending = (draft) => draft.supervisorRequest?.status === 'pending
  * Si le créateur n'a pas le rôle CO ATM, le superviseur doit avoir validé sa présence.
  * Agents choisis à la main : le conducteur doit être choisi.
  */
+/** Date et informations générales (tenue, radio, véhicule) remplies. */
+const hasGeneralInfo = (draft) => Boolean(draft.scheduledAt && draft.tenue && draft.radio && resolveVehicle(draft.vehicle, draft.plate));
+
 function isDraftComplete(draft, guild) {
-  const infoComplete = Boolean(
-    draft.scheduledAt && draft.tenue && draft.radio && resolveVehicle(draft.vehicle, draft.plate),
-  );
+  const infoComplete = hasGeneralInfo(draft);
   const manualComplete = !draft.manualAgents?.length || Boolean(draft.manualDriverId);
   return infoComplete && manualComplete && (!needsSupervisor(guild, draft) || Boolean(getConfirmedSupervisorId(draft)));
 }
@@ -81,8 +82,15 @@ function renderPreview(draft, guild, { picker } = {}) {
       row(button('sup', ButtonStyle.Secondary, EMOJI.BOUTON_SUPERVISEUR, 'Sélectionner un superviseur').setDisabled(locked || accepted || noDate)),
     );
   }
-  // Dispatch à la main (avant de poster), puis choix du conducteur : Discord ne permet pas d'enchaîner deux modals.
-  rows.push(row(button('manual', ButtonStyle.Secondary, EMOJI.BOUTON_AGENTS_A_LA_MAIN, 'Gérer les agents à la main').setDisabled(locked || noDate)));
+  // Dispatch à la main (avant de poster ; grisé tant que les informations générales ne sont pas remplies), puis choix
+  // du conducteur : Discord ne permet pas d'enchaîner deux modals.
+  rows.push(
+    row(
+      button('manual', ButtonStyle.Secondary, EMOJI.BOUTON_AGENTS_A_LA_MAIN, 'Gérer les agents à la main').setDisabled(
+        locked || !hasGeneralInfo(draft),
+      ),
+    ),
+  );
   if (draft.manualAgents?.length && !draft.manualDriverId) {
     rows.push(row(button('mdriver', ButtonStyle.Primary, EMOJI.BOUTON_CONDUCTEUR, 'Choisir le conducteur').setDisabled(locked)));
   }
@@ -120,4 +128,4 @@ function renderSendConfirm(draft) {
   });
 }
 
-module.exports = { renderPreview, renderSendConfirm, isDraftComplete, isRequestPending };
+module.exports = { renderPreview, renderSendConfirm, hasGeneralInfo, isDraftComplete, isRequestPending };

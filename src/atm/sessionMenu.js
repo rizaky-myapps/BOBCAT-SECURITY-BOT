@@ -109,7 +109,10 @@ async function handlePlanSession(interaction) {
   return showPreview(interaction);
 }
 
-/** « Remplir un ATM uniquement » (PDS spontanée) : modal (1 à 4 agents parmi les employés, mallettes, photo de l'ATM). */
+/**
+ * « Remplir un ATM uniquement » (PDS spontanée) : modal (jusqu'à 3 agents parmi les employés, celui qui poste étant
+ * le CO-ATM ; mallettes ; photo de l'ATM).
+ */
 async function handleStandalonePds(interaction) {
   if (!config.roles.employees) {
     return interaction.reply(
@@ -119,8 +122,8 @@ async function handleStandalonePds(interaction) {
   if (!isCloudinaryEnabled()) {
     return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Cloudinary n'est pas configuré : impossible d'enregistrer la photo.`));
   }
-  const employees = getEmployeeIds(interaction.guild);
-  if (!employees.length) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Aucun membre n'a le rôle employés.`));
+  // Celui qui poste n'est pas dans la liste : il est le CO-ATM par défaut.
+  const employees = getEmployeeIds(interaction.guild, [interaction.user.id]);
   const options = employees.map((userId) => ({ label: agentLabel(interaction.guild, userId), value: userId }));
   return interaction.showModal(buildStandalonePdsModal(options));
 }

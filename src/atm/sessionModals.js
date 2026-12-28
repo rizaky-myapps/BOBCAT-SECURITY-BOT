@@ -240,11 +240,12 @@ function buildPdsModal(session) {
 
 /** Listes d'agents du modal « PDS spontanée » de /atms (25 employés par liste ; 3 listes + mallettes + photo = 5 champs). */
 const STANDALONE_AGENT_FIELDS = ['pds_agents_1', 'pds_agents_2', 'pds_agents_3'];
-/** Nombre d'agents d'une PDS faite sans session. */
-const STANDALONE_MAX_AGENTS = 4;
+/** Agents à choisir dans une PDS faite sans session, en plus de celui qui la poste (CO-ATM par défaut). */
+const STANDALONE_MAX_AGENTS = 3;
 
 /**
- * Modal « PDS spontanée » de /atms (PDS sans session) : 1 à 4 agents parmi les employés, mallettes, photo de l'ATM.
+ * Modal « PDS spontanée » de /atms (PDS sans session) : jusqu'à 3 agents parmi les employés (celui qui poste n'y
+ * est pas : il est le CO-ATM par défaut), mallettes, photo de l'ATM.
  * @param {{ label: string, value: string }[]} employees
  */
 function buildStandalonePdsModal(employees) {
@@ -258,12 +259,16 @@ function buildStandalonePdsModal(employees) {
         new StringSelectMenuBuilder()
           .setCustomId(STANDALONE_AGENT_FIELDS[i])
           .setPlaceholder('Sélectionne les agents')
-          .setRequired(chunks.length === 1)
-          .setMinValues(chunks.length === 1 ? 1 : 0)
+          .setRequired(false)
+          .setMinValues(0)
           .setMaxValues(Math.min(STANDALONE_MAX_AGENTS, chunk.length))
           .addOptions(chunk),
       );
-    if (i === 0) label.setDescription(`Entre 1 et ${STANDALONE_MAX_AGENTS} agents${chunks.length > 1 ? ', dans une ou plusieurs listes' : ''}.`);
+    if (i === 0) {
+      label.setDescription(
+        `Jusqu'à ${STANDALONE_MAX_AGENTS} agents${chunks.length > 1 ? ', dans une ou plusieurs listes' : ''} : tu es le CO-ATM.`,
+      );
+    }
     modal.addLabelComponents(label);
   });
   return modal.addLabelComponents(mallettesLabel(), photoLabel("Emplacement de l'ATM", 'Photo de l’emplacement du distributeur.', true));
