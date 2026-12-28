@@ -19,7 +19,7 @@ const forbiddenMessage = (pds, action) =>
 
 /**
  * Charge la PDS et sa session. PDS d'une session : CO-ATM de la session et direction, tant que la session est
- * en cours. PDS sans session (/pds-atm) : son auteur et la direction, pendant 15 min après sa création.
+ * en cours. PDS sans session (« PDS spontanée » de /session-atm) : son auteur et la direction, pendant 15 min après sa création.
  */
 async function loadEditablePds(interaction, id) {
   const pds = isValidObjectId(id) ? await PdsAtm.findById(id) : null;
@@ -99,7 +99,7 @@ async function handlePdsDeleteCancel(interaction) {
 }
 
 /**
- * Validation du modal /pds-atm (PDS sans session) : agents (1 à 4 employés), mallettes, photo.
+ * Validation du modal « PDS spontanée » de /session-atm (PDS sans session) : agents (1 à 4 employés), mallettes, photo.
  * Chargement affiché le temps que la PDS se poste (file des actions, priorité 2).
  */
 async function handleStandalonePdsModal(interaction) {

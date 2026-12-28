@@ -17,7 +17,7 @@ const KEYS = [
   'U2R',
   'FUSIL_A_POMPE',
   'NOUVEAU',
-  // Boutons de l'aperçu (/atm)
+  // Boutons de l'aperçu (/session-atm)
   'BOUTON_DATE',
   'BOUTON_INFORMATIONS',
   'BOUTON_SUPERVISEUR',

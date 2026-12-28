@@ -4,7 +4,7 @@ const { Schema, model } = require('mongoose');
 const pdsAtmSchema = new Schema(
   {
     guildId: { type: String, required: true },
-    /** Session de la PDS ; null pour une PDS faite sans session (/pds-atm). */
+    /** Session de la PDS ; null pour une PDS faite sans session (« PDS spontanée » de /session-atm). */
     sessionId: { type: Schema.Types.ObjectId, default: null, index: true },
     channelId: { type: String, default: null },
     messageId: { type: String, default: null },

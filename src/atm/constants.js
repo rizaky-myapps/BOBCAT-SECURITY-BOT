@@ -2,7 +2,7 @@ const { config } = require('../config');
 const EMOJI = require('../emoji');
 
 /**
- * Valeurs proposées dans les menus de sélection du modal /atm.
+ * Valeurs proposées dans les menus de sélection de /session-atm.
  * `value` est stocké en base, `label` est affiché dans Discord.
  */
 const TENUES = [
@@ -104,7 +104,7 @@ function roleEmojis(roles, { newcomer = false, plain = false } = {}) {
 const DISPATCH_MIN_LINES = 4;
 
 const MINUTE = 60 * 1000;
-/** PDS sans session (/pds-atm) : le ✏️ est grisé 15 min après sa création (temps de corriger une erreur). */
+/** PDS sans session (« PDS spontanée » de /session-atm) : le ✏️ est grisé 15 min après sa création (temps de corriger une erreur). */
 const STANDALONE_PDS_EDIT_WINDOW = 15 * MINUTE;
 /** Délai de réponse du superviseur sollicité ; sans réponse, la demande est considérée comme refusée. */
 const SUPERVISOR_RESPONSE_DELAY = 10 * MINUTE;

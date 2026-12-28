@@ -1,14 +1,13 @@
 const fs = require('node:fs');
 const { ensureLocalFile } = require('../utils/localFile');
 const { logAction } = require('../utils/logger');
-const atm = require('./atm');
 const supprimerPds = require('./supprimerPds');
 const patrouille = require('./patrouille');
 const gestion = require('./gestion');
-const pdsAtm = require('./pdsAtm');
+const sessionAtm = require('./sessionAtm');
 
 /** Commandes du bot : commandes slash et commande du menu contextuel des messages. */
-const ALL_COMMANDS = [atm, supprimerPds, patrouille, gestion, pdsAtm];
+const ALL_COMMANDS = [sessionAtm, supprimerPds, patrouille, gestion];
 
 /** Section « commands » d'un fichier de configuration JSON. */
 function readCommands(file) {
