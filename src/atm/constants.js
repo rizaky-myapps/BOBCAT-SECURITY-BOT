@@ -104,6 +104,8 @@ function roleEmojis(roles, { newcomer = false, plain = false } = {}) {
 const DISPATCH_MIN_LINES = 4;
 
 const MINUTE = 60 * 1000;
+/** PDS sans session (/pds-atm) : le ✏️ est grisé 15 min après sa création (temps de corriger une erreur). */
+const STANDALONE_PDS_EDIT_WINDOW = 15 * MINUTE;
 /** Délai de réponse du superviseur sollicité ; sans réponse, la demande est considérée comme refusée. */
 const SUPERVISOR_RESPONSE_DELAY = 10 * MINUTE;
 /** Fréquence de vérification des demandes de supervision sans réponse. */
@@ -157,6 +159,7 @@ module.exports = {
   MIN_DISPATCH,
   MAX_MALLETTES,
   PDS_CROP_RATIO,
+  STANDALONE_PDS_EDIT_WINDOW,
   AGENT_ROLES,
   DISPATCH_EMOJI_ORDER,
   roleEmojis,

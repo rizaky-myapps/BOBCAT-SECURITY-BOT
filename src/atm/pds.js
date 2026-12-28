@@ -11,12 +11,13 @@ const {
 } = require('discord.js');
 const PdsAtm = require('../models/PdsAtm');
 const { config } = require('../config');
-const { PDS_CROP_RATIO, roleEmojis } = require('./constants');
+const { PDS_CROP_RATIO, STANDALONE_PDS_EDIT_WINDOW, roleEmojis } = require('./constants');
 const { isNewcomer } = require('./experience');
 const { canManageSession, hasRole, sessionUrl } = require('./service');
 const { deleteImage, uploadImageFromUrl } = require('../services/cloudinary');
 const { dayKey, formatDate } = require('../utils/date');
 const { logAction } = require('../utils/logger');
+const { PRIORITY, enqueueInBackground } = require('../utils/queue');
 const EMOJI = require('../emoji');
 
 /**
@@ -71,13 +72,19 @@ function canManagePds(interaction, pds, session) {
 }
 
 /**
+ * La PDS sans session peut-elle encore être modifiée (✏️) ? Pendant 15 min après sa création.
+ */
+const isStandaloneEditable = (pds) =>
+  !pds.editLockedAt && Date.now() - (pds.createdAt ?? new Date()).getTime() < STANDALONE_PDS_EDIT_WINDOW;
+
+/**
  * Message (Components V2) d'une PDS ATM.
  * PDS d'une session : immatriculation et lien vers la session ; le bouton ✏️ n'est utilisable que tant que la
  * session est en cours. PDS sans session (/pds-atm) : pas d'immatriculation, bouton grisé « PDS spontanée » à la place
- * du lien vers la session, ✏️ toujours utilisable.
+ * du lien vers la session, ✏️ utilisable pendant 15 min.
  */
 function renderPdsMessage(pds, session) {
-  const editable = session ? session.status === 'in_progress' : true;
+  const editable = session ? session.status === 'in_progress' : isStandaloneEditable(pds);
   const date = session ? session.scheduledAt : (pds.createdAt ?? new Date());
 
   const container = new ContainerBuilder()
@@ -241,4 +248,37 @@ async function refreshSessionPds(client, session) {
   }
 }
 
-module.exports = { canManagePds, formatAgentName, renderPdsMessage, createPds, replacePdsImage, refreshSessionPds, deletePdsContent };
+/** PDS sans session dont le ✏️ est en cours de grisage (évite de l'ajouter deux fois à la file). */
+const pendingLocks = new Set();
+
+/**
+ * Grise le ✏️ des PDS sans session créées il y a plus de 15 min (appelé régulièrement ; file des actions,
+ * priorité 5).
+ */
+async function lockStandalonePdsEdits(client) {
+  const due = await PdsAtm.find({
+    sessionId: null,
+    editLockedAt: null,
+    createdAt: { $lte: new Date(Date.now() - STANDALONE_PDS_EDIT_WINDOW) },
+  });
+  for (const pds of due) {
+    const id = String(pds._id);
+    if (pendingLocks.has(id)) continue;
+    pendingLocks.add(id);
+    enqueueInBackground(PRIORITY.CLEANUP, `Griser le ✏️ de la PDS n°${pds.number} (15 min)`, async () => {
+      try {
+        const locked = await PdsAtm.findOneAndUpdate({ _id: pds._id, editLockedAt: null }, { $set: { editLockedAt: new Date() } }, { returnDocument: 'after' });
+        if (!locked?.channelId || !locked.messageId) return;
+        const channel = await client.channels.fetch(locked.channelId);
+        await channel.messages.edit(locked.messageId, renderPdsMessage(locked, null));
+        logAction('PDS', `✏️ de la PDS n°${locked.number} (sans session) grisé : 15 min écoulées`);
+      } catch (error) {
+        if (error.code !== 10008) console.error('[PDS] Grisage du ✏️ impossible :', error);
+      } finally {
+        pendingLocks.delete(id);
+      }
+    });
+  }
+}
+
+module.exports = { canManagePds, isStandaloneEditable, lockStandalonePdsEdits, formatAgentName, renderPdsMessage, createPds, replacePdsImage, refreshSessionPds, deletePdsContent };

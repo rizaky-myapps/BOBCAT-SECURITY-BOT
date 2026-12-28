@@ -22,6 +22,8 @@ const pdsAtmSchema = new Schema(
     /** Agents de la session au moment de la PDS, déjà formatés ("[22] • Yvick Waler"). */
     agents: [{ type: String }],
     createdBy: { type: String, required: true },
+    /** PDS sans session : date à laquelle le ✏️ a été grisé (15 min après la création). */
+    editLockedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

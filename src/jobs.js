@@ -15,6 +15,7 @@ const { checkSupervisorRoles } = require('./atm/supervisorRoles');
 const { isDatabaseConnected, isNetworkError } = require('./database/mongoose');
 const { scheduleSeparators } = require('./gestion/separatorJob');
 const { isExperienceLoaded, loadExperience } = require('./atm/experience');
+const { lockStandalonePdsEdits } = require('./atm/pds');
 const { logAction } = require('./utils/logger');
 
 /** Supprime les brouillons non envoyés créés il y a plus de 5h. */
@@ -50,6 +51,8 @@ function startJobs(client) {
   every(SESSION_CHECK_INTERVAL, 'Expérience ATM', async () => {
     if (!isExperienceLoaded()) await loadExperience();
   });
+  // PDS sans session : ✏️ grisé 15 min après la création (priorité 5).
+  every(SESSION_CHECK_INTERVAL, 'PDS spontanées', () => lockStandalonePdsEdits(client));
   every(DRAFT_CLEANUP_INTERVAL, 'Brouillons', deleteExpiredDrafts);
   every(DRAFT_CLEANUP_INTERVAL, 'Corbeille', moveClosedSessionsToBasket);
   every(SUPERVISOR_CHECK_INTERVAL, 'Supervision', () => expirePendingRequests(client));
