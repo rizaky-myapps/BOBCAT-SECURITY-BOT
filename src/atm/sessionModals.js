@@ -258,7 +258,7 @@ function buildStandalonePdsModal(employees) {
       .setStringSelectMenuComponent(
         new StringSelectMenuBuilder()
           .setCustomId(STANDALONE_AGENT_FIELDS[i])
-          .setPlaceholder('Sélectionne les agents')
+          .setPlaceholder('Sélectionne les agents (Vide = toi seul)')
           .setRequired(false)
           .setMinValues(0)
           .setMaxValues(Math.min(STANDALONE_MAX_AGENTS, chunk.length))
