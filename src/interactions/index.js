@@ -79,6 +79,8 @@ const componentHandlers = {
   'pds:delno': handlePdsDeleteCancel,
   // PDS spontanée (PDS sans session)
   'pdsatm:sub': handleStandalonePdsModal,
+  // /experience-atm (temporaire)
+  'exp:save': require('../commands/experienceAtm').handleExperienceModal,
   // /gestion → Superviseur ATM
   'sup:save': handleSupervisorModal,
   // Demande de supervision (salon CO-ATM)

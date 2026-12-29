@@ -3,6 +3,7 @@
     "atms": true,
     "Supprimer la PDS": true,
     "patrouille": true,
-    "gestion": true
+    "gestion": true,
+    "experience-atm": true
   }
 }
