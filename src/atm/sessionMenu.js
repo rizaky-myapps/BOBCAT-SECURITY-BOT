@@ -31,7 +31,7 @@ const MENU_CHOICES = [
   { label: 'Remplir un ATM uniquement', value: 'pds', description: 'Sélectionne cette option uniquement si tu remplis 1 seul ATM' },
 ];
 
-/** Message de /atms : poster une session ATM ou remplir un ATM uniquement (PDS spontanée). */
+/** Message de /atms : poster une session ATM ou remplir un ATM uniquement (remplissage unique sans session). */
 function renderSessionAtmMenu() {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(new TextDisplayBuilder().setContent('- **Que souhaites-tu faire ?**'))
@@ -110,7 +110,7 @@ async function handlePlanSession(interaction) {
 }
 
 /**
- * « Remplir un ATM uniquement » (PDS spontanée) : modal (jusqu'à 3 agents parmi les employés, celui qui poste étant
+ * « Remplir un ATM uniquement » (remplissage unique sans session) : modal (jusqu'à 3 agents parmi les employés, celui qui poste étant
  * le CO-ATM ; mallettes ; photo de l'ATM).
  */
 async function handleStandalonePds(interaction) {

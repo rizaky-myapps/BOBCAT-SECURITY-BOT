@@ -3,7 +3,15 @@ const AtmSession = require('../models/AtmSession');
 const PdsAtm = require('../models/PdsAtm');
 const { MAX_MALLETTES } = require('../atm/constants');
 const { FIELDS, getUploadedFiles } = require('../atm/modals');
-const { canManagePds, createPds, deletePdsContent, isStandaloneEditable, renderPdsMessage, replacePdsImage } = require('../atm/pds');
+const {
+  canManagePds,
+  createPds,
+  deletePdsContent,
+  isStandaloneEditable,
+  renderPdsMessage,
+  replacePdsImage,
+  scheduleRenumber,
+} = require('../atm/pds');
 const { findSession, getEmployeeIds } = require('../atm/service');
 const { STANDALONE_MAX_AGENTS, buildPdsEditModal, getStandaloneAgents } = require('../atm/sessionModals');
 const { PRIORITY, enqueue } = require('../utils/queue');
@@ -19,7 +27,8 @@ const forbiddenMessage = (pds, action) =>
 
 /**
  * Charge la PDS et sa session. PDS d'une session : CO-ATM de la session et direction, tant que la session est
- * en cours. PDS sans session (« PDS spontanée » de /atms) : son auteur et la direction, pendant 15 min après sa création.
+ * en cours. PDS sans session (« Remplissage unique sans session » de /atms) : son auteur et la direction, pendant 15 min
+ * après sa création.
  */
 async function loadEditablePds(interaction, id) {
   const pds = isValidObjectId(id) ? await PdsAtm.findById(id) : null;
@@ -29,7 +38,7 @@ async function loadEditablePds(interaction, id) {
   if (!pds || (pds.sessionId && !session)) error = `${EMOJI.ERREUR} Cette PDS est introuvable.`;
   else if (!canManagePds(interaction, pds, session)) error = forbiddenMessage(pds, 'modifier');
   else if (session && session.status !== 'in_progress') error = `${EMOJI.ERREUR} La session n'est plus active : la modification n'est pas possible.`;
-  else if (!session && !isStandaloneEditable(pds)) error = `${EMOJI.ERREUR} Une PDS spontanée n'est modifiable que 15 minutes après son envoi.`;
+  else if (!session && !isStandaloneEditable(pds)) error = `${EMOJI.ERREUR} Un remplissage unique sans session n'est modifiable que 15 minutes après son envoi.`;
 
   if (error) {
     await interaction.reply(ephemeralText(error));
@@ -71,7 +80,8 @@ async function handlePdsEditModal(interaction, [id]) {
     return interaction.followUp(ephemeralText(`${EMOJI.ERREUR} Impossible de modifier la PDS : ${error.message}`));
   }
 
-  await interaction.editReply(renderPdsMessage(pds, session));
+  // Relue en base : son numéro a pu changer entre-temps (renumérotation après une suppression).
+  await interaction.editReply(renderPdsMessage((await PdsAtm.findById(pds._id)) ?? pds, session));
   return interaction.followUp(ephemeralText(`${EMOJI.SUCCES} PDS modifiée.`));
 }
 
@@ -90,6 +100,8 @@ async function handlePdsDeleteButton(interaction, [id]) {
   await interaction.deferUpdate();
   logAction('BDD', `Suppression dans Session-ATM-PDS : PDS ${deleted._id} (n°${deleted.number}) par ${who(interaction)}`);
   await deletePdsContent(interaction.client, deleted);
+  // Les PDS suivantes du même jour prennent le numéro libéré (priorité 4).
+  scheduleRenumber(interaction.client, deleted);
   return interaction.editReply(textMessage(`${EMOJI.SUPPRESSION} PDS n°${String(deleted.number).padStart(2, '0')} supprimée.`));
 }
 
@@ -99,7 +111,7 @@ async function handlePdsDeleteCancel(interaction) {
 }
 
 /**
- * Validation du modal « PDS spontanée » de /atms (PDS sans session) : agents (jusqu'à 3 employés, en plus de celui
+ * Validation du modal « Remplissage unique sans session » de /atms (PDS sans session) : agents (jusqu'à 3 employés, en plus de celui
  * qui poste, CO-ATM), mallettes, photo.
  * Chargement affiché le temps que la PDS se poste (file des actions, priorité 2).
  */

@@ -238,13 +238,13 @@ function buildPdsModal(session) {
     );
 }
 
-/** Listes d'agents du modal « PDS spontanée » de /atms (25 employés par liste ; 3 listes + mallettes + photo = 5 champs). */
+/** Listes d'agents du modal « Remplissage unique sans session » de /atms (25 employés par liste ; 3 listes + mallettes + photo = 5 champs). */
 const STANDALONE_AGENT_FIELDS = ['pds_agents_1', 'pds_agents_2', 'pds_agents_3'];
 /** Agents à choisir dans une PDS faite sans session, en plus de celui qui la poste (CO-ATM par défaut). */
 const STANDALONE_MAX_AGENTS = 3;
 
 /**
- * Modal « PDS spontanée » de /atms (PDS sans session) : jusqu'à 3 agents parmi les employés (celui qui poste n'y
+ * Modal « Remplissage unique sans session » de /atms (PDS sans session) : jusqu'à 3 agents parmi les employés (celui qui poste n'y
  * est pas : il est le CO-ATM par défaut), mallettes, photo de l'ATM.
  * @param {{ label: string, value: string }[]} employees
  */
@@ -274,7 +274,7 @@ function buildStandalonePdsModal(employees) {
   return modal.addLabelComponents(mallettesLabel(), photoLabel("Emplacement de l'ATM", 'Photo de l’emplacement du distributeur.', true));
 }
 
-/** Agents choisis dans le modal « PDS spontanée » de /atms. */
+/** Agents choisis dans le modal « Remplissage unique sans session » de /atms. */
 const getStandaloneAgents = (interaction) => [
   ...new Set(STANDALONE_AGENT_FIELDS.flatMap((id) => interaction.fields.fields.get(id)?.values ?? [])),
 ];

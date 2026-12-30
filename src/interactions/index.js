@@ -77,7 +77,7 @@ const componentHandlers = {
   'pds:editsub': handlePdsEditModal,
   'pds:del': handlePdsDeleteButton,
   'pds:delno': handlePdsDeleteCancel,
-  // PDS spontanée (PDS sans session)
+  // Remplissage unique sans session (PDS sans session)
   'pdsatm:sub': handleStandalonePdsModal,
   // /experience-atm (temporaire)
   'exp:save': require('../commands/experienceAtm').handleExperienceModal,

@@ -52,7 +52,7 @@ function startJobs(client) {
     if (!isExperienceLoaded()) await loadExperience();
   });
   // PDS sans session : ✏️ grisé 15 min après la création (priorité 5).
-  every(SESSION_CHECK_INTERVAL, 'PDS spontanées', () => lockStandalonePdsEdits(client));
+  every(SESSION_CHECK_INTERVAL, 'Remplissages uniques sans session', () => lockStandalonePdsEdits(client));
   every(DRAFT_CLEANUP_INTERVAL, 'Brouillons', deleteExpiredDrafts);
   every(DRAFT_CLEANUP_INTERVAL, 'Corbeille', moveClosedSessionsToBasket);
   every(SUPERVISOR_CHECK_INTERVAL, 'Supervision', () => expirePendingRequests(client));

@@ -11,6 +11,8 @@ const { logAction } = require('./logger');
 const PRIORITY = {
   /** Poster une session ATM, une patrouille, une PDS, les séparateurs. */
   POST: 2,
+  /** Renumérotation des PDS du jour après une suppression. */
+  RENUMBER: 4,
   /** Fin de session ATM (✏️ des PDS désactivés), suppression des messages de rappel / dispatch. */
   CLEANUP: 5,
 };

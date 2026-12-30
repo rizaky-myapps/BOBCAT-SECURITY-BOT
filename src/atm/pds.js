@@ -13,7 +13,7 @@ const PdsAtm = require('../models/PdsAtm');
 const { config } = require('../config');
 const { PDS_CROP_RATIO, STANDALONE_PDS_EDIT_WINDOW, roleEmojis } = require('./constants');
 const { isNewcomer } = require('./experience');
-const { canManageSession, hasRole, sessionUrl } = require('./service');
+const { canManageSession, findSession, hasRole, sessionUrl } = require('./service');
 const { deleteImage, uploadImageFromUrl } = require('../services/cloudinary');
 const { dayKey, formatDate } = require('../utils/date');
 const { logAction } = require('../utils/logger');
@@ -47,7 +47,7 @@ function buildAgentLabels(guild, session) {
 }
 
 /**
- * Agents d'une PDS faite sans session (« PDS spontanée » de /atms), d'après leur surnom sur le serveur. Celui qui poste la PDS
+ * Agents d'une PDS faite sans session (« Remplissage unique sans session » de /atms), d'après leur surnom sur le serveur. Celui qui poste la PDS
  * est en premier avec le logo du CO-ATM (🛡️), comme dans une session ; logos 🆕 (première session ATM) et
  * 🔫 (rôle fusil à pompe).
  */
@@ -80,7 +80,7 @@ const isStandaloneEditable = (pds) =>
 /**
  * Message (Components V2) d'une PDS ATM.
  * PDS d'une session : immatriculation et lien vers la session ; le bouton ✏️ n'est utilisable que tant que la
- * session est en cours. PDS sans session (« PDS spontanée » de /atms) : pas d'immatriculation, bouton grisé « PDS spontanée » à la place
+ * session est en cours. PDS sans session (« Remplissage unique sans session » de /atms) : pas d'immatriculation, bouton grisé « Remplissage unique sans session » à la place
  * du lien vers la session, ✏️ utilisable pendant 15 min.
  */
 function renderPdsMessage(pds, session) {
@@ -124,7 +124,7 @@ function renderPdsMessage(pds, session) {
           .setDisabled(true),
         session
           ? new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Session ATM').setURL(sessionUrl(session))
-          : new ButtonBuilder().setCustomId(`pds:nosession:${pds._id}`).setStyle(ButtonStyle.Secondary).setLabel('PDS spontanée').setDisabled(true),
+          : new ButtonBuilder().setCustomId(`pds:nosession:${pds._id}`).setStyle(ButtonStyle.Secondary).setLabel('Remplissage unique sans session').setDisabled(true),
       ),
     );
 
@@ -160,7 +160,7 @@ const pdsFolder = (sessionId) => `pds/${sessionId ?? 'hors-session'}`;
  * Le numéro repart à 1 chaque jour ; le jour est celui de la session (une session commencée à 23h
  * et finie à 1h compte pour le jour où elle a commencé), ou le jour même pour une PDS sans session.
  * @param {{ session?: object|null, agentIds?: string[], mallettes: number, attachment: object }} params
- *   session : PDS de la session (agents du dispatch) ; sinon agentIds : agents choisis (« PDS spontanée » de /atms), celui qui poste
+ *   session : PDS de la session (agents du dispatch) ; sinon agentIds : agents choisis (« Remplissage unique sans session » de /atms), celui qui poste
  *   la PDS étant ajouté en premier comme CO-ATM.
  */
 async function createPds(interaction, { session = null, agentIds = [], mallettes, attachment }) {
@@ -235,6 +235,41 @@ async function deletePdsContent(client, pds) {
   }
 }
 
+/**
+ * Renumérote les PDS d'un jour après une suppression : 01, 02, 04, 05 → 01, 02, 03, 04 (base et messages).
+ * Par ordre croissant, pour ne jamais prendre un numéro encore utilisé.
+ */
+async function renumberDayPds(client, guildId, dayKey) {
+  const all = await PdsAtm.find({ guildId, dayKey });
+  all.sort((a, b) => a.number - b.number);
+  const sessions = new Map();
+  for (const [index, pds] of all.entries()) {
+    const number = index + 1;
+    if (pds.number === number) continue;
+    const before = pds.number;
+    const updated = await PdsAtm.findOneAndUpdate({ _id: pds._id }, { $set: { number } }, { returnDocument: 'after' });
+    if (!updated) continue;
+    logAction('PDS', `PDS n°${String(before).padStart(2, '0')} → n°${String(number).padStart(2, '0')} (${dayKey})`);
+    if (!updated.channelId || !updated.messageId) continue;
+    try {
+      const sessionKey = updated.sessionId ? String(updated.sessionId) : null;
+      if (sessionKey && !sessions.has(sessionKey)) sessions.set(sessionKey, await findSession(sessionKey));
+      const session = sessionKey ? sessions.get(sessionKey) : null;
+      if (sessionKey && !session) continue;
+      const channel = await client.channels.fetch(updated.channelId);
+      await channel.messages.edit(updated.messageId, renderPdsMessage(updated, session));
+    } catch (error) {
+      if (error.code !== 10008) console.error('[PDS] Mise à jour du numéro impossible :', error);
+    }
+  }
+}
+
+/** Après la suppression d'une PDS : renumérotation des PDS du même jour (file des actions, priorité 4). */
+const scheduleRenumber = (client, deleted) =>
+  enqueueInBackground(PRIORITY.RENUMBER, `Renuméroter les PDS du ${deleted.dayKey}`, () =>
+    renumberDayPds(client, deleted.guildId, deleted.dayKey),
+  );
+
 /** Met à jour les messages des PDS d'une session (ex : ✏️ désactivé quand la session est terminée). */
 async function refreshSessionPds(client, session) {
   for (const pds of await PdsAtm.find({ sessionId: session._id })) {
@@ -281,4 +316,4 @@ async function lockStandalonePdsEdits(client) {
   }
 }
 
-module.exports = { canManagePds, isStandaloneEditable, lockStandalonePdsEdits, formatAgentName, renderPdsMessage, createPds, replacePdsImage, refreshSessionPds, deletePdsContent };
+module.exports = { canManagePds, isStandaloneEditable, lockStandalonePdsEdits, renumberDayPds, scheduleRenumber, formatAgentName, renderPdsMessage, createPds, replacePdsImage, refreshSessionPds, deletePdsContent };
