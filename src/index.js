@@ -7,6 +7,7 @@ const { connectDatabase, disconnectDatabase } = require('./database/mongoose');
 const { handleInteraction } = require('./interactions');
 const { deployCommands } = require('./commands/deploy');
 const { startJobs } = require('./jobs');
+const { applySavedPresence } = require('./gestion/botPresence');
 const { logAction } = require('./utils/logger');
 
 // GuildMembers (intent privilégié) : nécessaire pour lister les membres ayant le rôle superviseur (/gestion → Liste des superviseurs)
@@ -30,6 +31,11 @@ client.once(Events.ClientReady, async (readyClient) => {
   await deployCommands(readyClient);
   await cacheGuildMembers(readyClient);
   startJobs(readyClient);
+});
+
+// Statut et activité du bot (/gestion → Statut du bot) : remis à chaque connexion (Discord les oublie après une reconnexion complète).
+client.on(Events.ShardReady, () => {
+  applySavedPresence(client).catch((error) => console.error('[Bot] Statut du bot non appliqué :', error));
 });
 
 client.on(Events.InteractionCreate, handleInteraction);

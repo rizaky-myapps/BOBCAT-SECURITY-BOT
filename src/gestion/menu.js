@@ -29,6 +29,12 @@ const GESTION_OPTIONS = [
     description: 'Ajouter / Supprimer des séparateurs de semaine dans un ou plusieurs salons',
     emoji: EMOJI.MENU_GESTION_SEPARATEURS,
   },
+  {
+    value: 'bot',
+    label: 'Statut du bot',
+    description: 'Statut (en ligne, inactif, ne pas déranger, invisible) et activité affichés sous le nom du bot',
+    emoji: EMOJI.MENU_GESTION_BOT,
+  },
 ];
 
 /** Container du menu de gestion, sans la partie ouverte (`open`) dans la liste. */
@@ -49,7 +55,7 @@ const renderGestionMenu = () => ephemeralPanel(panelMessage(menuContainer()));
 /**
  * Message /gestion avec une partie ouverte : le menu (sans cette partie dans la liste), puis le container de la
  * partie en dessous, dans le même message.
- * @param {'lieux'|'sup'|'vehicules'|'sep'} open
+ * @param {'lieux'|'sup'|'vehicules'|'sep'|'bot'} open
  * @param {import('discord.js').ContainerBuilder} container
  */
 const gestionMessage = (open, container) => ({

@@ -6,6 +6,7 @@ const SeparatorText = require('../models/SeparatorText');
 const vehicles = require('../gestion/vehicles');
 const places = require('../gestion/places');
 const separators = require('../gestion/separators');
+const botPresence = require('../gestion/botPresence');
 const Supervisor = require('../models/Supervisor');
 const supervisors = require('../gestion/supervisors');
 const { config } = require('../config');
@@ -36,6 +37,7 @@ const PANELS = {
   sup: (interaction) => supervisors.renderSupervisorPanel(interaction.guild),
   vehicules: (interaction) => vehicles.renderVehiclePanel(interaction.guildId),
   sep: (interaction) => separators.renderSeparatorPanel(interaction.guild),
+  bot: () => botPresence.renderBotPresencePanel(),
 };
 
 /** Choix dans le menu de gestion : la partie s'ouvre sous le menu, dans le même message (et sort de la liste). */
@@ -485,7 +487,55 @@ async function handleSupervisorDeleteModal(interaction) {
   return updateSupervisorPanel(interaction);
 }
 
+/* ------------------------------------------------------------------ */
+/* Statut du bot                                                       */
+/* ------------------------------------------------------------------ */
+
+const updateBotPresencePanel = async (interaction) => interaction.update(await botPresence.renderBotPresencePanel());
+
+/** Liste « Statut » : appliqué tout de suite et enregistré (remis à chaque redémarrage du bot). */
+async function handleBotStatusSelect(interaction) {
+  const [status] = interaction.values;
+  if (!botPresence.STATUS_CHOICES.some((choice) => choice.value === status)) {
+    return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Statut inconnu.`));
+  }
+  const previous = await botPresence.getPresenceSettings();
+  const settings = await botPresence.savePresenceSettings({ status });
+  botPresence.applyPresence(interaction.client, settings);
+  if (previous.status !== status) {
+    logChange(interaction, 'a modifié le statut du bot', [
+      `> **Statut :** ${botPresence.statusLabel(previous.status)} → ${botPresence.statusLabel(status)}`,
+    ]);
+    logAction('BDD', `Modification dans Bot-Statut : statut ${status} par ${who(interaction)}`);
+  }
+  return updateBotPresencePanel(interaction);
+}
+
+async function handleBotActivityButton(interaction) {
+  return interaction.showModal(botPresence.buildActivityModal(await botPresence.getPresenceSettings()));
+}
+
+/** Modal « Modifier l'activité » : appliquée tout de suite et enregistrée. */
+async function handleBotActivityModal(interaction) {
+  const { values, error } = botPresence.readActivityFields(interaction.fields);
+  if (error) return interaction.reply(ephemeralText(`${error}
+L'activité n'a pas été modifiée.`));
+  const previous = await botPresence.getPresenceSettings();
+  const settings = await botPresence.savePresenceSettings(values);
+  botPresence.applyPresence(interaction.client, settings);
+  const before = botPresence.activityLabel(previous) ?? 'aucune';
+  const after = botPresence.activityLabel(settings) ?? 'aucune';
+  if (before !== after) {
+    logChange(interaction, "a modifié l'activité du bot", [`> **Avant :** ${before}`, `> **Après :** ${after}`]);
+    logAction('BDD', `Modification dans Bot-Statut : activité « ${after.replace(/\*\*/g, '')} » par ${who(interaction)}`);
+  }
+  return updateBotPresencePanel(interaction);
+}
+
 module.exports = {
+  handleBotStatusSelect,
+  handleBotActivityButton,
+  handleBotActivityModal,
   handleSupervisorAddButton,
   handleSupervisorAddModal,
   handleSupervisorDeleteButton,
