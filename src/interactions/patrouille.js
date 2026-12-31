@@ -1,4 +1,4 @@
-const { ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, MessageFlags, TextDisplayBuilder } = require('discord.js');
 const { isValidObjectId } = require('mongoose');
 const Patrol = require('../models/Patrol');
 const PatrolPlace = require('../models/PatrolPlace');
@@ -15,16 +15,23 @@ const {
   REASON_REQUIRED_AFTER_MINUTES,
   VISIT_LIMIT_MINUTES,
   buildLeaveModal,
-  buildReasonModal,
   buildPlaceModal,
+  buildReasonModal,
   getPickedPlaces,
 } = require('../patrouille/placeModal');
 const { HOUR, clockAfter, clockNear, formatClock, formatDuration, parseClock } = require('../patrouille/time');
 const { toUnix } = require('../utils/date');
-const { ephemeralText, textMessage } = require('../utils/v2');
+const { ephemeralText, separator, textMessage } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
 const { PRIORITY, enqueue } = require('../utils/queue');
 const EMOJI = require('../emoji');
+
+/** Bandeau rouge du message de dépassement. */
+const OVERRUN_COLOR = 0xed4245;
+
+/* ------------------------------------------------------------------ */
+/* Création                                                            */
+/* ------------------------------------------------------------------ */
 
 /** Validation du modal /patrouille : message de la patrouille dans le salon PDS patrouille. */
 async function handlePatrolModal(interaction) {
@@ -42,7 +49,15 @@ async function handlePatrolModal(interaction) {
 
   // La patrouille attend son tour dans la file des actions (priorité 2) : réponse différée.
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const patrol = await Patrol.create({ guildId: interaction.guildId, name, creatorId: interaction.user.id, agents, startedAt: new Date() });
+  const startedAt = new Date();
+  const patrol = await Patrol.create({
+    guildId: interaction.guildId,
+    name,
+    creatorId: interaction.user.id,
+    agents,
+    startedAt,
+    history: [{ at: startedAt, userId: interaction.user.id, text: 'a lancé la patrouille' }],
+  });
   let message;
   try {
     message = await enqueue(PRIORITY.POST, `Poster la patrouille ${name}`, async () => {
@@ -60,39 +75,132 @@ async function handlePatrolModal(interaction) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Boutons du message de la patrouille                                 */
+/* Réponses                                                            */
 /* ------------------------------------------------------------------ */
 
-/** Agents de la patrouille (dont celui qui l'a lancée) et direction. */
-const canManagePatrol = (interaction, patrol) =>
-  interaction.user.id === patrol.creatorId || patrol.agents.includes(interaction.user.id) || hasRole(interaction.member, config.roles.direction);
+const ephemeral = (message) => ({ ...message, flags: message.flags | MessageFlags.Ephemeral });
+const reply = (interaction, text) => interaction.reply(ephemeralText(text));
+/** L'action vient d'un bouton (ou d'un modal ouvert par un bouton) du message de la patrouille. */
+const fromPatrolMessage = (interaction, patrol) => Boolean(interaction.message) && interaction.message.id === patrol.messageId;
 
-/** Charge la patrouille en cours ; répond à l'utilisateur (et renvoie null) si elle ne peut pas être modifiée. */
-async function loadPatrol(interaction, id) {
-  const patrol = isValidObjectId(id) ? await Patrol.findById(id) : null;
-  let error = null;
-  if (!patrol) error = `${EMOJI.ERREUR} Cette patrouille est introuvable.`;
-  else if (patrol.status === 'done') error = `${EMOJI.INFO} Cette patrouille est terminée.`;
-  else if (patrol.status === 'cancelled') error = `${EMOJI.INFO} Cette patrouille a été annulée.`;
-  else if (!canManagePatrol(interaction, patrol)) error = `${EMOJI.INTERDIT} Seuls les agents de la patrouille et la direction peuvent la gérer.`;
-  if (!error) return patrol;
-  await interaction.reply(ephemeralText(error));
-  return null;
+/** Message éphémère (confirmation) : remplace le message éphémère d'où vient l'action, sinon nouveau message. */
+const prompt = (interaction, patrol, message) =>
+  interaction.message && !fromPatrolMessage(interaction, patrol) ? interaction.update(message) : interaction.reply(ephemeral(message));
+
+/** Confirmation Oui / Non. */
+const confirmMessage = (content, yesId, noId) =>
+  textMessage(content, {
+    buttons: [
+      new ButtonBuilder().setCustomId(yesId).setStyle(ButtonStyle.Danger).setLabel('Oui'),
+      new ButtonBuilder().setCustomId(noId).setStyle(ButtonStyle.Secondary).setLabel('Non'),
+    ],
+  });
+
+/** Met à jour le message de la patrouille dans le salon PDS patrouille. */
+async function refreshPatrolMessage(interaction, patrol) {
+  if (!patrol.channelId || !patrol.messageId) return;
+  try {
+    const channel = await interaction.client.channels.fetch(patrol.channelId);
+    await channel.messages.edit(patrol.messageId, renderPatrolMessage(interaction.guild, patrol));
+  } catch (error) {
+    if (error.code !== 10008) console.error('[Patrouille] Mise à jour du message impossible :', error);
+  }
 }
 
-/** Enregistre la patrouille puis met à jour son message ; refus si un autre agent l'a modifiée en même temps. */
-async function savePatrol(interaction, patrol, logText) {
+/** Ajoute une ligne à l'historique (bouton 👁️). */
+const track = (patrol, interaction, text) => patrol.history.push({ at: new Date(), userId: interaction.user.id, text });
+
+const VERSION_ERROR = `${EMOJI.ERREUR} La patrouille vient d'être modifiée par un autre agent : réessaie.`;
+
+/**
+ * Enregistre la patrouille (et l'action dans l'historique), puis met à jour son message. Action faite depuis un
+ * message éphémère (confirmation, rappel) : ce message affiche `done`.
+ */
+async function savePatrol(interaction, patrol, { text, done }) {
+  track(patrol, interaction, text);
   try {
     await patrol.save();
   } catch (error) {
     if (error.name !== 'VersionError') throw error;
-    return interaction.reply(ephemeralText(`${EMOJI.ERREUR} La patrouille vient d'être modifiée par un autre agent : réessaie.`));
+    return reply(interaction, VERSION_ERROR);
   }
-  logAction('Patrouille', `${patrol.name} : ${logText} (${who(interaction)})`);
-  return interaction.update(renderPatrolMessage(interaction.guild, patrol));
+  logAction('Patrouille', `${patrol.name} : ${who(interaction)} ${text.replace(/\*\*|`/g, '')}`);
+  if (fromPatrolMessage(interaction, patrol)) return interaction.update(renderPatrolMessage(interaction.guild, patrol));
+  await refreshPatrolMessage(interaction, patrol);
+  const message = textMessage(`${EMOJI.SUCCES} ${done}`);
+  return interaction.message ? interaction.update(message) : interaction.reply(ephemeral(message));
 }
 
-const reply = (interaction, text) => interaction.reply(ephemeralText(text));
+/* ------------------------------------------------------------------ */
+/* Droits : agents de la patrouille et direction                       */
+/* ------------------------------------------------------------------ */
+
+const isMember = (patrol, userId) => patrol.creatorId === userId || patrol.agents.includes(userId);
+
+/** Autre patrouille en cours dont le membre fait partie, ou null. */
+async function findOwnOpenPatrol(patrol, userId) {
+  const open = await Patrol.find({ guildId: patrol.guildId, status: 'in_progress' });
+  return open.find((other) => String(other._id) !== String(patrol._id) && isMember(other, userId)) ?? null;
+}
+
+/**
+ * Agents de la patrouille : oui. Direction : oui, sauf si elle est sur une autre patrouille en cours (il faut
+ * alors confirmer une fois, et la confirmation est gardée pour cette patrouille). Les autres : non.
+ * @returns {Promise<'ok'|'denied'|{ own: object }>}
+ */
+async function checkAccess(interaction, patrol) {
+  const userId = interaction.user.id;
+  if (isMember(patrol, userId) || patrol.managers.includes(userId)) return 'ok';
+  if (!hasRole(interaction.member, config.roles.direction)) return 'denied';
+  const own = await findOwnOpenPatrol(patrol, userId);
+  return own ? { own } : 'ok';
+}
+
+/** Statut attendu pour l'action → message si la patrouille n'a pas ce statut. */
+function statusError(patrol, expected) {
+  if (patrol.status === expected) return null;
+  if (patrol.status === 'cancelled') return `${EMOJI.INFO} Cette patrouille a été annulée.`;
+  if (patrol.status === 'done') return `${EMOJI.INFO} Cette patrouille est terminée.`;
+  return `${EMOJI.INFO} Cette patrouille est déjà ouverte.`;
+}
+
+/**
+ * Charge la patrouille pour une action ; répond à l'utilisateur (et renvoie null) si elle n'est pas possible.
+ * @param {'add'|'edit'|'leave'|'cancel'|'end'|'reopen'} action Action refaite si la direction confirme vouloir gérer la patrouille.
+ */
+async function loadPatrol(interaction, id, action, { status = 'in_progress' } = {}) {
+  const patrol = isValidObjectId(id) ? await Patrol.findById(id) : null;
+  const error = patrol ? statusError(patrol, status) : `${EMOJI.ERREUR} Cette patrouille est introuvable.`;
+  if (error) {
+    await reply(interaction, error);
+    return null;
+  }
+  const access = await checkAccess(interaction, patrol);
+  if (access === 'ok') return patrol;
+  if (access === 'denied') {
+    await reply(interaction, `${EMOJI.INTERDIT} Seuls les agents de la patrouille et la direction peuvent la gérer.`);
+    return null;
+  }
+  await prompt(
+    interaction,
+    patrol,
+    textMessage(
+      `## ${EMOJI.ATTENTION} Cette patrouille n'est pas la tienne\nTu es sur la patrouille **${access.own.name}** (en cours) et tu essaies de gérer la patrouille **${patrol.name}**. Veux-tu vraiment la gérer ?`,
+      {
+        buttons: [
+          new ButtonBuilder().setCustomId(`patrouille:grant:${id}:${action}`).setStyle(ButtonStyle.Primary).setLabel('Oui'),
+          new ButtonBuilder().setCustomId('patrouille:grantno').setStyle(ButtonStyle.Secondary).setLabel('Non'),
+        ],
+      },
+    ),
+  );
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Lieux                                                               */
+/* ------------------------------------------------------------------ */
+
 const IN_PLACE = `${EMOJI.ERREUR} La patrouille est déjà sur un lieu : quitte-le d'abord (bouton « Quitter le lieu »).`;
 const NO_PLACE = `${EMOJI.ERREUR} La patrouille n'est sur aucun lieu.`;
 
@@ -105,7 +213,7 @@ async function fetchPlaces(interaction) {
 
 /** « Ajouter un lieu » : entreprise et heure d'arrivée (déjà remplie avec l'heure actuelle). */
 async function handleAddPlaceButton(interaction, [id]) {
-  const patrol = await loadPatrol(interaction, id);
+  const patrol = await loadPatrol(interaction, id, 'add');
   if (!patrol) return;
   if (currentVisit(patrol)) return reply(interaction, IN_PLACE);
   const places = await fetchPlaces(interaction);
@@ -130,18 +238,19 @@ async function readPlaceModal(interaction) {
 const placeData = (place) => ({ placeId: place._id, name: place.name, emoji: place.emoji ?? null });
 
 async function handleAddPlaceModal(interaction, [id]) {
-  const patrol = await loadPatrol(interaction, id);
+  const patrol = await loadPatrol(interaction, id, 'add');
   if (!patrol) return;
   if (currentVisit(patrol)) return reply(interaction, IN_PLACE);
   const { place, arrivedAt, error } = await readPlaceModal(interaction);
   if (error) return reply(interaction, error);
   patrol.visits.push({ ...placeData(place), arrivedAt });
-  return savePatrol(interaction, patrol, `arrivée à ${place.name} à ${formatClock(arrivedAt)}`);
+  const arrival = `arrivée \`${formatClock(arrivedAt)}\``;
+  return savePatrol(interaction, patrol, { text: `a ajouté **${place.name}** (${arrival})`, done: `Lieu **${place.name}** ajouté (${arrival}).` });
 }
 
 /** « Modifier le lieu en cours » : même modal, avec l'entreprise et l'heure d'arrivée actuelles. */
 async function handleEditPlaceButton(interaction, [id]) {
-  const patrol = await loadPatrol(interaction, id);
+  const patrol = await loadPatrol(interaction, id, 'edit');
   if (!patrol) return;
   const visit = currentVisit(patrol);
   if (!visit) return reply(interaction, NO_PLACE);
@@ -159,64 +268,83 @@ async function handleEditPlaceButton(interaction, [id]) {
 }
 
 async function handleEditPlaceModal(interaction, [id]) {
-  const patrol = await loadPatrol(interaction, id);
+  const patrol = await loadPatrol(interaction, id, 'edit');
   if (!patrol) return;
   const visit = currentVisit(patrol);
   if (!visit) return reply(interaction, NO_PLACE);
   const { place, arrivedAt, error } = await readPlaceModal(interaction);
   if (error) return reply(interaction, error);
-  const before = visit.name;
+  const before = `**${visit.name}** (arrivée \`${formatClock(visit.arrivedAt)}\`)`;
+  const after = `**${place.name}** (arrivée \`${formatClock(arrivedAt)}\`)`;
   Object.assign(visit, placeData(place), { arrivedAt });
-  return savePatrol(interaction, patrol, `lieu en cours modifié : ${before} → ${place.name} (arrivée ${formatClock(arrivedAt)})`);
+  return savePatrol(interaction, patrol, { text: `a modifié le lieu en cours : ${before} → ${after}`, done: `Lieu en cours modifié : ${after}.` });
 }
 
 /** « Quitter le lieu » : heure de départ (déjà remplie) et raison du dépassement des 30 minutes. */
 async function handleLeavePlaceButton(interaction, [id]) {
-  const patrol = await loadPatrol(interaction, id);
+  const patrol = await loadPatrol(interaction, id, 'leave');
   if (!patrol) return;
   const visit = currentVisit(patrol);
   if (!visit) return reply(interaction, NO_PLACE);
   return interaction.showModal(buildLeaveModal({ customId: `patrouille:leavesub:${id}`, placeName: visit.name, departure: formatClock(new Date()) }));
 }
 
+/** Départ enregistré : temps passé, raison du dépassement s'il y en a une. */
+function leave(interaction, patrol, visit, leftAt, reason) {
+  const spent = formatDuration(leftAt - visit.arrivedAt);
+  Object.assign(visit, { leftAt, reason });
+  const departure = `départ \`${formatClock(leftAt)}\`, ${spent}`;
+  return savePatrol(interaction, patrol, {
+    text: `a quitté **${visit.name}** (${departure})${reason ? ` — raison du dépassement : ${reason}` : ''}`,
+    done: `Départ de **${visit.name}** enregistré (${departure})${reason ? ', avec la raison du dépassement' : ''}.`,
+  });
+}
+
 /**
- * Départ du lieu : temps réel passé entre l'arrivée et le départ. Au-delà de 35 minutes (marge sur les 30
- * réglementaires), la raison du dépassement est obligatoire : le message de refus propose de l'indiquer sans
- * ressaisir l'heure de départ.
+ * Départ du lieu : temps réel passé entre l'arrivée et le départ. Au-delà de 35 minutes (marge sur les 30),
+ * la raison du dépassement est obligatoire : le message (bandeau rouge) propose de l'indiquer sans ressaisir
+ * l'heure de départ.
  */
 async function handleLeavePlaceModal(interaction, [id]) {
-  const patrol = await loadPatrol(interaction, id);
+  const patrol = await loadPatrol(interaction, id, 'leave');
   if (!patrol) return;
   const visit = currentVisit(patrol);
   if (!visit) return reply(interaction, NO_PLACE);
 
   const clock = parseClock(interaction.fields.getTextInputValue(DEPARTURE_FIELD));
-  if (!clock) return reply(interaction, `${EMOJI.ERREUR} Heure de départ invalide : écris-la comme \`19h35\`.\nLe départ n'a pas été enregistré.`);
+  if (!clock) return reply(interaction, `${EMOJI.ERREUR} Heure de départ invalide : écris-la comme \`19h35\`.`);
   const leftAt = clockAfter(clock, visit.arrivedAt);
   if (leftAt - visit.arrivedAt > 12 * HOUR) {
     return reply(
       interaction,
-      `${EMOJI.ERREUR} L'heure de départ (\`${formatClock(leftAt)}\`) est avant l'heure d'arrivée (\`${formatClock(visit.arrivedAt)}\`).\nLe départ n'a pas été enregistré.`,
+      `${EMOJI.ERREUR} L'heure de départ (\`${formatClock(leftAt)}\`) est avant l'heure d'arrivée (\`${formatClock(visit.arrivedAt)}\`).`,
     );
   }
   const reason = interaction.fields.getTextInputValue(REASON_FIELD)?.trim() || null;
   const spent = leftAt - visit.arrivedAt;
   if (spent > REASON_REQUIRED_AFTER_MINUTES * 60000 && !reason) {
-    const message = textMessage(
-      `${EMOJI.ERREUR} La patrouille est restée **${formatDuration(spent)}** sur **${visit.name}** (départ \`${formatClock(leftAt)}\`) : indique la raison du dépassement des ${VISIT_LIMIT_MINUTES} minutes réglementaires.\nLe départ n'a pas encore été enregistré.`,
-      {
-        buttons: [
+    const container = new ContainerBuilder()
+      .setAccentColor(OVERRUN_COLOR)
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `La patrouille est restée **${formatDuration(spent)}** sur **${visit.name}** (départ \`${formatClock(leftAt)}\`) : indique la raison du dépassement des ${VISIT_LIMIT_MINUTES} minutes.`,
+        ),
+      )
+      .addActionRowComponents(
+        new ActionRowBuilder().addComponents(
           new ButtonBuilder()
             .setCustomId(`patrouille:reason:${id}:${toUnix(visit.arrivedAt)}:${toUnix(leftAt)}`)
             .setStyle(ButtonStyle.Primary)
             .setLabel('Indiquer la raison du dépassement'),
-        ],
-      },
-    );
-    return interaction.reply({ ...message, flags: message.flags | MessageFlags.Ephemeral });
+        ),
+      );
+    return interaction.reply({
+      flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
+      components: [separator(), container, separator()],
+      allowedMentions: { parse: [] },
+    });
   }
-  Object.assign(visit, { leftAt, reason });
-  return savePatrol(interaction, patrol, `départ de ${visit.name} à ${formatClock(leftAt)} (${formatDuration(spent)})`);
+  return leave(interaction, patrol, visit, leftAt, reason);
 }
 
 /**
@@ -224,7 +352,7 @@ async function handleLeavePlaceModal(interaction, [id]) {
  * répond à l'utilisateur (et renvoie null) sinon.
  */
 async function loadLeavingVisit(interaction, id, arrivedUnix) {
-  const patrol = await loadPatrol(interaction, id);
+  const patrol = await loadPatrol(interaction, id, 'leave');
   if (!patrol) return null;
   const visit = currentVisit(patrol);
   if (!visit || String(toUnix(visit.arrivedAt)) !== arrivedUnix) {
@@ -248,61 +376,46 @@ async function handleReasonButton(interaction, [id, arrivedUnix, leftUnix]) {
 async function handleReasonModal(interaction, [id, arrivedUnix, leftUnix]) {
   const loaded = await loadLeavingVisit(interaction, id, arrivedUnix);
   if (!loaded) return;
-  const { patrol, visit } = loaded;
   const reason = interaction.fields.getTextInputValue(REASON_FIELD)?.trim();
   if (!reason) return reply(interaction, `${EMOJI.ERREUR} Indique la raison du dépassement.`);
-  const leftAt = new Date(Number(leftUnix) * 1000);
-  const spent = leftAt - visit.arrivedAt;
-  Object.assign(visit, { leftAt, reason });
-  try {
-    await patrol.save();
-  } catch (error) {
-    if (error.name !== 'VersionError') throw error;
-    return reply(interaction, `${EMOJI.ERREUR} La patrouille vient d'être modifiée par un autre agent : réessaie.`);
-  }
-  logAction('Patrouille', `${patrol.name} : départ de ${visit.name} à ${formatClock(leftAt)} (${formatDuration(spent)}, raison indiquée) (${who(interaction)})`);
-  if (patrol.channelId && patrol.messageId) {
-    try {
-      const channel = await interaction.client.channels.fetch(patrol.channelId);
-      await channel.messages.edit(patrol.messageId, renderPatrolMessage(interaction.guild, patrol));
-    } catch (error) {
-      console.error('[Patrouille] Mise à jour du message impossible :', error);
-    }
-  }
-  return interaction.update(
-    textMessage(`${EMOJI.SUCCES} Départ de **${visit.name}** enregistré à \`${formatClock(leftAt)}\` (${formatDuration(spent)}), avec la raison du dépassement.`),
-  );
+  return leave(interaction, loaded.patrol, loaded.visit, new Date(Number(leftUnix) * 1000), reason);
 }
+
+/* ------------------------------------------------------------------ */
+/* Annuler / terminer / réouvrir                                       */
+/* ------------------------------------------------------------------ */
+
+const NOT_CANCELLABLE = `${EMOJI.ERREUR} Une entreprise a déjà été renseignée : la patrouille ne peut plus être annulée.`;
 
 /** « Annuler la patrouille » (aucune entreprise renseignée) : confirmation Oui / Non. */
 async function handleCancelButton(interaction, [id]) {
-  const patrol = await loadPatrol(interaction, id);
+  const patrol = await loadPatrol(interaction, id, 'cancel');
   if (!patrol) return;
-  if (patrol.visits.length) return reply(interaction, `${EMOJI.ERREUR} Une entreprise a déjà été renseignée : la patrouille ne peut plus être annulée.`);
-  const message = textMessage(
-    `## ${EMOJI.ATTENTION} Annuler la patrouille ${patrol.name} ?\nEs-tu sûr de vouloir annuler la patrouille ? Son message sera supprimé.`,
-    {
-      buttons: [
-        new ButtonBuilder().setCustomId(`patrouille:cancelyes:${id}`).setStyle(ButtonStyle.Danger).setLabel('Oui'),
-        new ButtonBuilder().setCustomId('patrouille:cancelno').setStyle(ButtonStyle.Secondary).setLabel('Non'),
-      ],
-    },
+  if (patrol.visits.length) return reply(interaction, NOT_CANCELLABLE);
+  return prompt(
+    interaction,
+    patrol,
+    confirmMessage(
+      `## ${EMOJI.ATTENTION} Annuler la patrouille ${patrol.name} ?\nEs-tu sûr de vouloir annuler la patrouille ? Son message sera supprimé.`,
+      `patrouille:cancelyes:${id}`,
+      'patrouille:cancelno',
+    ),
   );
-  return interaction.reply({ ...message, flags: message.flags | MessageFlags.Ephemeral });
 }
 
 /** « Oui » : patrouille annulée, son message est supprimé. */
 async function handleCancelConfirm(interaction, [id]) {
-  const patrol = await loadPatrol(interaction, id);
+  const patrol = await loadPatrol(interaction, id, 'cancel');
   if (!patrol) return;
-  if (patrol.visits.length) return reply(interaction, `${EMOJI.ERREUR} Une entreprise a déjà été renseignée : la patrouille ne peut plus être annulée.`);
+  if (patrol.visits.length) return reply(interaction, NOT_CANCELLABLE);
   patrol.status = 'cancelled';
   patrol.endedAt = new Date();
+  track(patrol, interaction, 'a annulé la patrouille');
   try {
     await patrol.save();
   } catch (error) {
     if (error.name !== 'VersionError') throw error;
-    return reply(interaction, `${EMOJI.ERREUR} La patrouille vient d'être modifiée par un autre agent : réessaie.`);
+    return reply(interaction, VERSION_ERROR);
   }
   if (patrol.channelId && patrol.messageId) {
     try {
@@ -319,16 +432,136 @@ async function handleCancelConfirm(interaction, [id]) {
 /** « Non » : la patrouille continue. */
 const handleCancelAbort = (interaction) => interaction.update(textMessage(`${EMOJI.RETOUR} La patrouille n'est pas annulée.`));
 
-/** « Terminer la patrouille » (au moins une entreprise, aucun lieu en cours) : heure de fin, boutons retirés. */
+/** Peut-on terminer la patrouille ? (au moins une entreprise, aucun lieu en cours) */
+function endError(patrol) {
+  if (!patrol.visits.length) return `${EMOJI.ERREUR} Aucune entreprise renseignée : annule la patrouille à la place.`;
+  if (currentVisit(patrol)) return `${EMOJI.ERREUR} La patrouille est encore sur un lieu : quitte-le d'abord (bouton « Quitter le lieu »).`;
+  return null;
+}
+
+/** « Terminer la patrouille » : confirmation Oui / Non. */
 async function handleEndButton(interaction, [id]) {
-  const patrol = await loadPatrol(interaction, id);
+  const patrol = await loadPatrol(interaction, id, 'end');
   if (!patrol) return;
-  if (!patrol.visits.length) return reply(interaction, `${EMOJI.ERREUR} Aucune entreprise renseignée : annule la patrouille à la place.`);
-  if (currentVisit(patrol)) return reply(interaction, `${EMOJI.ERREUR} La patrouille est encore sur un lieu : quitte-le d'abord (bouton « Quitter le lieu »).`);
+  const error = endError(patrol);
+  if (error) return reply(interaction, error);
+  return prompt(
+    interaction,
+    patrol,
+    confirmMessage(
+      `## ${EMOJI.ATTENTION} Terminer la patrouille ${patrol.name} ?\nEs-tu sûr de vouloir terminer la patrouille ?`,
+      `patrouille:endyes:${id}`,
+      'patrouille:endno',
+    ),
+  );
+}
+
+/** « Oui » : heure de fin, boutons de gestion retirés (il reste 👁️). */
+async function handleEndConfirm(interaction, [id]) {
+  const patrol = await loadPatrol(interaction, id, 'end');
+  if (!patrol) return;
+  const error = endError(patrol);
+  if (error) return reply(interaction, error);
   patrol.status = 'done';
   patrol.endedAt = new Date();
-  return savePatrol(interaction, patrol, `terminée à ${formatClock(patrol.endedAt)} (${patrol.visits.length} lieu(x))`);
+  return savePatrol(interaction, patrol, {
+    text: 'a terminé la patrouille',
+    done: `Patrouille **${patrol.name}** terminée à \`${formatClock(patrol.endedAt)}\`.`,
+  });
 }
+
+/** « Non » : la patrouille continue. */
+const handleEndAbort = (interaction) => interaction.update(textMessage(`${EMOJI.RETOUR} La patrouille n'est pas terminée.`));
+
+/** « Réouvrir la patrouille » (clic droit sur son message) : de nouveau en cours, boutons de gestion réaffichés. */
+async function reopenPatrol(interaction, id) {
+  const patrol = await loadPatrol(interaction, id, 'reopen', { status: 'done' });
+  if (!patrol) return;
+  if ((await getUsedPatrolNames(interaction.guildId)).includes(patrol.name)) {
+    return reply(interaction, `${EMOJI.ERREUR} Le nom **${patrol.name}** est utilisé par une autre patrouille en cours : impossible de réouvrir celle-ci.`);
+  }
+  patrol.status = 'in_progress';
+  patrol.endedAt = null;
+  return savePatrol(interaction, patrol, {
+    text: 'a réouvert la patrouille',
+    done: `Patrouille **${patrol.name}** réouverte : ses boutons de gestion sont de nouveau affichés.`,
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Direction sur une autre patrouille : confirmation                   */
+/* ------------------------------------------------------------------ */
+
+/** « Oui » : la direction peut gérer cette patrouille (gardé pour toujours), puis l'action demandée est faite. */
+async function handleGrantConfirm(interaction, [id, action]) {
+  const patrol = isValidObjectId(id) ? await Patrol.findById(id) : null;
+  if (!patrol) return reply(interaction, `${EMOJI.ERREUR} Cette patrouille est introuvable.`);
+  if (!hasRole(interaction.member, config.roles.direction)) {
+    return reply(interaction, `${EMOJI.INTERDIT} Seuls les agents de la patrouille et la direction peuvent la gérer.`);
+  }
+  if (!patrol.managers.includes(interaction.user.id)) {
+    patrol.managers.push(interaction.user.id);
+    track(patrol, interaction, 'a confirmé vouloir gérer cette patrouille (direction)');
+    try {
+      await patrol.save();
+    } catch (error) {
+      if (error.name !== 'VersionError') throw error;
+      return reply(interaction, VERSION_ERROR);
+    }
+    logAction('Patrouille', `${patrol.name} : ${who(interaction)} (direction) peut maintenant la gérer`);
+  }
+  const handler = GRANT_ACTIONS[action];
+  if (handler) return handler(interaction, [id]);
+  return interaction.update(textMessage(`${EMOJI.SUCCES} Tu peux maintenant gérer la patrouille **${patrol.name}**.`));
+}
+
+/** « Non » : l'action est ignorée. */
+const handleGrantAbort = (interaction) => interaction.update(textMessage(`${EMOJI.RETOUR} Action ignorée.`));
+
+/* ------------------------------------------------------------------ */
+/* 👁️ Détails                                                          */
+/* ------------------------------------------------------------------ */
+
+const STATUS_LABELS = { in_progress: 'En cours', done: 'Terminée', cancelled: 'Annulée' };
+const MAX_DETAILS_CHARS = 3500;
+
+/** Historique de la patrouille : qui a fait quoi, et quand (les plus anciennes actions sont retirées si c'est trop long). */
+function renderDetails(patrol) {
+  const entries = [...patrol.history];
+  // Patrouilles d'avant l'historique : au moins qui l'a lancée.
+  if (!entries.some((entry) => entry.text === 'a lancé la patrouille')) {
+    entries.unshift({ at: patrol.startedAt, userId: patrol.creatorId, text: 'a lancé la patrouille' });
+  }
+  const lines = entries.map((entry) => `> \`${formatClock(entry.at)}\` <@${entry.userId}> ${entry.text}`);
+  let hidden = 0;
+  while (lines.join('\n').length > MAX_DETAILS_CHARS && lines.length > 2) {
+    lines.splice(1, 1);
+    hidden += 1;
+  }
+  if (hidden) lines.splice(1, 0, `> -# … ${hidden} action(s) plus ancienne(s) non affichée(s)`);
+  return [
+    `## ${EMOJI.BOUTON_DETAILS_PATROUILLE} Détails de la patrouille ${patrol.name}`,
+    `-# ${STATUS_LABELS[patrol.status]} • lancée le <t:${toUnix(patrol.startedAt)}:f>`,
+    ...lines,
+  ].join('\n');
+}
+
+/** 👁️ : détails de tout ce qui a été fait sur la patrouille (message visible seulement par celui qui clique). */
+async function handleDetailsButton(interaction, [id]) {
+  const patrol = isValidObjectId(id) ? await Patrol.findById(id) : null;
+  if (!patrol) return reply(interaction, `${EMOJI.ERREUR} Cette patrouille est introuvable.`);
+  return interaction.reply(ephemeralText(renderDetails(patrol)));
+}
+
+/** Actions refaites après la confirmation de la direction. */
+const GRANT_ACTIONS = {
+  add: handleAddPlaceButton,
+  edit: handleEditPlaceButton,
+  leave: handleLeavePlaceButton,
+  cancel: handleCancelButton,
+  end: handleEndButton,
+  reopen: (interaction, [id]) => reopenPatrol(interaction, id),
+};
 
 module.exports = {
   handlePatrolModal,
@@ -344,4 +577,10 @@ module.exports = {
   handleCancelConfirm,
   handleCancelAbort,
   handleEndButton,
+  handleEndConfirm,
+  handleEndAbort,
+  handleGrantConfirm,
+  handleGrantAbort,
+  handleDetailsButton,
+  reopenPatrol,
 };

@@ -14,6 +14,7 @@ const { getMatricule } = require('./agents');
 const { formatClock, formatDuration } = require('./time');
 const { toUnix } = require('../utils/date');
 const { separator } = require('../utils/v2');
+const EMOJI = require('../emoji');
 
 /** Salon PDS patrouille (BOBCAT_PDS_PATROUILLE_CHANNEL_ID). */
 async function fetchPatrolChannel(client) {
@@ -57,25 +58,31 @@ function visitLines(visit) {
 const gap = () => new SeparatorBuilder().setDivider(false).setSpacing(SeparatorSpacingSize.Small);
 
 /**
- * Boutons de la patrouille en cours :
+ * Boutons de la patrouille :
  * - sur un lieu : « Quitter le lieu », « Modifier le lieu en cours », « Terminer la patrouille » ;
- * - sinon : « Ajouter un lieu », puis « Annuler la patrouille » (aucune entreprise) ou « Terminer la patrouille ».
+ * - sinon : « Ajouter un lieu », puis « Annuler la patrouille » (aucune entreprise) ou « Terminer la patrouille » ;
+ * - toujours, même terminée : 👁️ (détails de tout ce qui a été fait).
  */
 function patrolButtons(patrol) {
   const id = String(patrol._id);
   const button = (action, style, label) => new ButtonBuilder().setCustomId(`patrouille:${action}:${id}`).setStyle(style).setLabel(label);
+  const details = new ButtonBuilder()
+    .setCustomId(`patrouille:details:${id}`)
+    .setStyle(ButtonStyle.Secondary)
+    .setEmoji(EMOJI.BOUTON_DETAILS_PATROUILLE);
+  if (patrol.status !== 'in_progress') return new ActionRowBuilder().addComponents(details);
   const end = patrol.visits.length
     ? button('end', ButtonStyle.Danger, 'Terminer la patrouille')
     : button('cancel', ButtonStyle.Danger, 'Annuler la patrouille');
   const buttons = currentVisit(patrol)
     ? [button('leave', ButtonStyle.Primary, 'Quitter le lieu'), button('edit', ButtonStyle.Secondary, 'Modifier le lieu en cours'), end]
     : [button('add', ButtonStyle.Success, 'Ajouter un lieu'), end];
-  return new ActionRowBuilder().addComponents(buttons);
+  return new ActionRowBuilder().addComponents(...buttons, details);
 }
 
 /**
  * Message de la patrouille dans le salon PDS patrouille : nom, date, début / fin, agents présents (celui qui a
- * lancé la patrouille en premier), entreprises visitées et, tant qu'elle est en cours, ses boutons.
+ * lancé la patrouille en premier), entreprises visitées, boutons de gestion tant qu'elle est en cours, et 👁️.
  */
 function renderPatrolMessage(guild, patrol) {
   const others = patrol.agents.filter((userId) => userId !== patrol.creatorId).sort((a, b) => rank(guild, a) - rank(guild, b));
@@ -107,9 +114,7 @@ function renderPatrolMessage(guild, patrol) {
       ),
     );
 
-  const components = [separator(), container];
-  if (patrol.status === 'in_progress') components.push(new ContainerBuilder().addActionRowComponents(patrolButtons(patrol)));
-  components.push(separator());
+  const components = [separator(), container, new ContainerBuilder().addActionRowComponents(patrolButtons(patrol)), separator()];
   return { flags: MessageFlags.IsComponentsV2, components, allowedMentions: { parse: [] } };
 }
 

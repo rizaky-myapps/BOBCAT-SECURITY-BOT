@@ -16,6 +16,16 @@ const visitSchema = new Schema(
   { _id: false },
 );
 
+/** Action sur la patrouille : « <membre> a ajouté Ammu-Nation (arrivée 19h10) ». */
+const historySchema = new Schema(
+  {
+    at: { type: Date, required: true },
+    userId: { type: String, required: true },
+    text: { type: String, required: true },
+  },
+  { _id: false },
+);
+
 /** Patrouilles (/patrouille) : message dans BOBCAT_PDS_PATROUILLE_CHANNEL_ID, lieux visités. */
 const patrolSchema = new Schema(
   {
@@ -32,6 +42,13 @@ const patrolSchema = new Schema(
     endedAt: { type: Date, default: null },
     status: { type: String, enum: ['in_progress', 'done', 'cancelled'], default: 'in_progress' },
     visits: [visitSchema],
+    /**
+     * Membres de la direction qui ont confirmé vouloir gérer cette patrouille alors qu'ils étaient sur une autre
+     * patrouille en cours : la question ne leur est plus posée pour celle-ci.
+     */
+    managers: [{ type: String }],
+    /** Historique (bouton 👁️) : qui a fait quoi, et quand. */
+    history: [historySchema],
   },
   // Deux agents qui modifient la patrouille en même temps : la seconde modification est refusée.
   { timestamps: true, optimisticConcurrency: true },

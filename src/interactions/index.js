@@ -101,6 +101,11 @@ const componentHandlers = {
   'patrouille:cancelyes': patrol.handleCancelConfirm,
   'patrouille:cancelno': patrol.handleCancelAbort,
   'patrouille:end': patrol.handleEndButton,
+  'patrouille:endyes': patrol.handleEndConfirm,
+  'patrouille:endno': patrol.handleEndAbort,
+  'patrouille:grant': patrol.handleGrantConfirm,
+  'patrouille:grantno': patrol.handleGrantAbort,
+  'patrouille:details': patrol.handleDetailsButton,
   // /gestion
   'ges:lieux': gestion.handleMenuPlaces,
   'ges:vehicules': gestion.handleMenuVehicles,
