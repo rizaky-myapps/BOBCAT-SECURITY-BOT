@@ -5,6 +5,7 @@ const {
   ChannelType,
   ContainerBuilder,
   LabelBuilder,
+  MessageFlags,
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
@@ -12,7 +13,7 @@ const {
 const SeparatorChannel = require('../models/SeparatorChannel');
 const SeparatorText = require('../models/SeparatorText');
 const { messageUrl } = require('./separatorJob');
-const { separator } = require('../utils/v2');
+const { ephemeralText, separator, textMessage } = require('../utils/v2');
 const { MAX_OPTIONS, button, buildDeleteModal, collator, section, text, truncate } = require('./ui');
 const { gestionMessage } = require('./menu');
 const EMOJI = require('../emoji');
@@ -34,7 +35,6 @@ async function getSeparatorChannels(guild) {
       id: entry.channelId,
       name: guild.channels?.cache.get(entry.channelId)?.name ?? entry.channelId,
       lastMessageId: entry.lastMessageId,
-      testCount: entry.testMessageIds?.length ?? 0,
     }))
     .sort((a, b) => collator.compare(a.name, b.name));
 }
@@ -73,13 +73,13 @@ async function renderSeparatorPanel(guild) {
       new ActionRowBuilder().addComponents(
         button('sep:del', 'Retirer un salon', ButtonStyle.Danger).setDisabled(!channels.length),
         button('sep:test', 'Tester les séparateurs', ButtonStyle.Primary).setDisabled(!channels.length),
-        button('sep:testdel', 'Supprimer les séparateurs de test', ButtonStyle.Danger).setDisabled(
-          !channels.some((channel) => channel.testCount),
-        ),
       ),
     );
   return gestionMessage('sep', container);
 }
+
+/** Bouton « Supprimer les séparateurs de test » (rapport du test). */
+const testDeleteButton = () => button('sep:testdel', 'Supprimer les séparateurs de test', ButtonStyle.Danger);
 
 /** Ligne du rapport de test pour un salon. */
 function testReportLine({ channelId, status, url, error }) {
@@ -93,19 +93,24 @@ function testReportLine({ channelId, status, url, error }) {
   }
 }
 
-/** Rapport de « Tester les séparateurs » : salons ayant reçu le séparateur ou non. */
+/**
+ * Rapport de « Tester les séparateurs » (message éphémère) : salons ayant reçu le séparateur ou non, et bouton
+ * « Supprimer les séparateurs de test » si au moins un salon l'a reçu.
+ */
 function renderTestReport(report) {
-  if (!report.length) return `${EMOJI.INFO} Aucun salon dans la liste des séparateurs.`;
+  if (!report.length) return ephemeralText(`${EMOJI.INFO} Aucun salon dans la liste des séparateurs.`);
   if (report.every((entry) => entry.status === 'no_text')) {
-    return `${EMOJI.ERREUR} Aucun texte choisi (bouton « Choisir le texte ») : rien n'a été envoyé.`;
+    return ephemeralText(`${EMOJI.ERREUR} Aucun texte choisi (bouton « Choisir le texte ») : rien n'a été envoyé.`);
   }
   const received = report.filter((entry) => entry.status === 'sent').length;
-  return [
+  const content = [
     '## Test des séparateurs',
     ...report.map(testReportLine),
     `-# ${report.length} salon(s) : ${received} reçu(s), ${report.length - received} non reçu(s).`,
-    ...(received ? ['-# Pour les retirer des salons : bouton « Supprimer les séparateurs de test ».'] : []),
   ].join('\n');
+  const buttons = received ? [testDeleteButton()] : [];
+  const message = textMessage(content, { buttons });
+  return { ...message, flags: message.flags | MessageFlags.Ephemeral };
 }
 
 /** « Choisir le texte » : texte envoyé chaque dimanche (pré-rempli avec le texte actuel). */
@@ -161,4 +166,5 @@ module.exports = {
   getSeparatorText,
   renderSeparatorPanel,
   renderTestReport,
+  testDeleteButton,
 };

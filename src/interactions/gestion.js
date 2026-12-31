@@ -10,7 +10,7 @@ const Supervisor = require('../models/Supervisor');
 const supervisors = require('../gestion/supervisors');
 const { config } = require('../config');
 const { ephemeralPanel, getDeleteSelection, normalizeSpaces } = require('../gestion/ui');
-const { ephemeralText } = require('../utils/v2');
+const { ephemeralText, textMessage } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
 const { PRIORITY, enqueue } = require('../utils/queue');
 const { deleteTestSeparators, sendSeparators } = require('../gestion/separatorJob');
@@ -336,34 +336,37 @@ async function handleSeparatorDeleteModal(interaction) {
 /** « Tester les séparateurs » : envoi maintenant dans les salons de la liste (file des actions, priorité 2) + rapport. */
 async function handleSeparatorTestButton(interaction) {
   await interaction.deferUpdate();
-  let content;
+  let result;
   try {
     const report = await enqueue(PRIORITY.POST, `Tester les séparateurs (${who(interaction)})`, () =>
       sendSeparators(interaction.client, { guildId: interaction.guildId, test: true }),
     );
     logAction('Séparateurs', `Test lancé par ${who(interaction)} : ${report.filter((e) => e.status === 'sent').length}/${report.length} salon(s) OK`);
-    content = separators.renderTestReport(report);
+    result = separators.renderTestReport(report);
   } catch (error) {
     console.error('[Séparateurs] Test impossible :', error);
-    content = `${EMOJI.ERREUR} Test impossible : ${error.message}`;
+    result = ephemeralText(`${EMOJI.ERREUR} Test impossible : ${error.message}`);
   }
   await interaction.editReply(await separators.renderSeparatorPanel(interaction.guild));
-  return interaction.followUp(ephemeralText(content));
+  return interaction.followUp(result);
 }
 
-/** « Supprimer les séparateurs de test » : messages envoyés par « Tester les séparateurs » (file des actions, priorité 5). */
+/**
+ * « Supprimer les séparateurs de test » (sur le rapport du test) : messages envoyés par « Tester les séparateurs »
+ * (file des actions, priorité 5). Le rapport est remplacé par le résultat.
+ */
 async function handleSeparatorTestDeleteButton(interaction) {
   await interaction.deferUpdate();
   const { deleted, failed } = await enqueue(PRIORITY.CLEANUP, `Supprimer les séparateurs de test (${who(interaction)})`, () =>
     deleteTestSeparators(interaction.client, interaction.guildId),
   );
   logAction('Séparateurs', `${deleted} séparateur(s) de test supprimé(s) par ${who(interaction)}${failed ? `, ${failed} impossible(s)` : ''}`);
-  await interaction.editReply(await separators.renderSeparatorPanel(interaction.guild));
   const lines = [
     deleted ? `${EMOJI.SUPPRESSION} ${deleted} séparateur(s) de test supprimé(s).` : `${EMOJI.INFO} Aucun séparateur de test à supprimer.`,
     ...(failed ? [`${EMOJI.ERREUR} ${failed} n'ont pas pu être supprimé(s) (droits du bot ?) : réessaie plus tard.`] : []),
   ];
-  return interaction.followUp(ephemeralText(lines.join('\n')));
+  // Échec : le bouton reste pour réessayer.
+  return interaction.editReply(textMessage(lines.join('\n'), { buttons: failed ? [separators.testDeleteButton()] : [] }));
 }
 
 async function handleSeparatorTextButton(interaction) {
