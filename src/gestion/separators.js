@@ -5,7 +5,6 @@ const {
   ChannelType,
   ContainerBuilder,
   LabelBuilder,
-  MessageFlags,
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
@@ -13,7 +12,7 @@ const {
 const SeparatorChannel = require('../models/SeparatorChannel');
 const SeparatorText = require('../models/SeparatorText');
 const { messageUrl } = require('./separatorJob');
-const { ephemeralText, separator, textMessage } = require('../utils/v2');
+const { separator, textMessage } = require('../utils/v2');
 const { MAX_OPTIONS, button, buildDeleteModal, collator, section, text, truncate } = require('./ui');
 const { gestionMessage } = require('./menu');
 const EMOJI = require('../emoji');
@@ -94,13 +93,13 @@ function testReportLine({ channelId, status, url, error }) {
 }
 
 /**
- * Rapport de « Tester les séparateurs » (message éphémère) : salons ayant reçu le séparateur ou non, et bouton
- * « Supprimer les séparateurs de test » si au moins un salon l'a reçu.
+ * Rapport de « Tester les séparateurs » (remplace le message de chargement) : salons ayant reçu le séparateur ou
+ * non, et bouton « Supprimer les séparateurs de test » si au moins un salon l'a reçu.
  */
 function renderTestReport(report) {
-  if (!report.length) return ephemeralText(`${EMOJI.INFO} Aucun salon dans la liste des séparateurs.`);
+  if (!report.length) return textMessage(`${EMOJI.INFO} Aucun salon dans la liste des séparateurs.`);
   if (report.every((entry) => entry.status === 'no_text')) {
-    return ephemeralText(`${EMOJI.ERREUR} Aucun texte choisi (bouton « Choisir le texte ») : rien n'a été envoyé.`);
+    return textMessage(`${EMOJI.ERREUR} Aucun texte choisi (bouton « Choisir le texte ») : rien n'a été envoyé.`);
   }
   const received = report.filter((entry) => entry.status === 'sent').length;
   const content = [
@@ -108,9 +107,7 @@ function renderTestReport(report) {
     ...report.map(testReportLine),
     `-# ${report.length} salon(s) : ${received} reçu(s), ${report.length - received} non reçu(s).`,
   ].join('\n');
-  const buttons = received ? [testDeleteButton()] : [];
-  const message = textMessage(content, { buttons });
-  return { ...message, flags: message.flags | MessageFlags.Ephemeral };
+  return textMessage(content, { buttons: received ? [testDeleteButton()] : [] });
 }
 
 /** « Choisir le texte » : texte envoyé chaque dimanche (pré-rempli avec le texte actuel). */
