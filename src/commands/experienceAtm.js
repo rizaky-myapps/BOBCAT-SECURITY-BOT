@@ -5,7 +5,6 @@ const { getEmployeeIds } = require('../atm/service');
 const { truncate } = require('../gestion/ui');
 const { ephemeralText } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
-const { logChange } = require('../utils/logs');
 const EMOJI = require('../emoji');
 
 /*
@@ -57,13 +56,6 @@ async function handleExperienceModal(interaction) {
   const added = await markExperienced(interaction.guildId, selected, 'manuel');
   const removed = await unmarkExperienced(interaction.guildId, shown.filter((userId) => !selected.includes(userId)));
   logAction('Expérience ATM', `Liste modifiée par ${who(interaction)} : ${added.length} ajouté(s), ${removed.length} retiré(s)`);
-  if (added.length || removed.length) {
-    const mentions = (ids) => ids.map((userId) => `<@${userId}>`).join(', ');
-    logChange(interaction, 'a modifié la liste Expérience ATM', [
-      ...(added.length ? [`> **Ajouté(s) :** ${mentions(added)}`] : []),
-      ...(removed.length ? [`> **Retiré(s) :** ${mentions(removed)}`] : []),
-    ]);
-  }
   return interaction.reply(
     ephemeralText(
       [

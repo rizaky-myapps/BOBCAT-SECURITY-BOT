@@ -39,7 +39,7 @@ const { HOUR, clockAfter, clockNear, formatClock, formatDuration, parseClock } =
 const { toUnix } = require('../utils/date');
 const { ephemeralText, separator, textMessage } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
-const { detail, logChange } = require('../utils/logs');
+const { logChange } = require('../utils/logs');
 const { PRIORITY, enqueue } = require('../utils/queue');
 const EMOJI = require('../emoji');
 
@@ -508,15 +508,6 @@ async function handleFixModal(interaction, [id, index, arrivedUnix]) {
   return savePatrol(interaction, patrol, {
     text: `a modifié le lieu terminé **${visit.name}** : ${before} devient ${after}${reason ? ` — raison du dépassement : ${reason}` : ''}`,
     done: `Lieu **${visit.name}** modifié : ${after}.`,
-    log: {
-      action: `a modifié un lieu terminé de la patrouille **${patrol.name}**`,
-      details: [
-        `> **Lieu :** ${visit.emoji ? `${visit.emoji} ` : ''}**${visit.name}**`,
-        `> **Avant :** ${before}`,
-        `> **Après :** ${after}`,
-        ...(reason ? [detail('Raison du dépassement', reason)] : []),
-      ],
-    },
   });
 }
 
