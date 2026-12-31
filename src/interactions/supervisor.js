@@ -8,9 +8,10 @@ const { notifyResolution, renderSupervisionRequest, resolveRequest } = require('
 const { ephemeralText } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
 const EMOJI = require('../emoji');
+const { buildGestionMenu } = require('../gestion/menu');
 
 /** Soumission du modal « Superviseur ATM » (/gestion) : la sélection devient la liste des superviseurs en base. */
-async function handleSupervisorModal(interaction) {
+async function handleSupervisorModal(interaction, [from] = []) {
   const { guild, guildId } = interaction;
   const roleId = config.roles.coAtm;
   const selected = interaction.fields.fields.get(FIELDS.supervisors)?.values ?? [];
@@ -34,13 +35,17 @@ async function handleSupervisorModal(interaction) {
   }
   logAction('Superviseurs', `Liste mise à jour par ${who(interaction)} : ${members.map((m) => `${m.displayName} (${m.id})`).join(', ') || 'vide'}`);
 
-  return interaction.reply(
-    ephemeralText(
-      members.length
-        ? `${EMOJI.SUCCES} **Superviseurs enregistrés (${members.length}) :**\n${members.map((m) => `> - <@${m.id}>`).join('\n')}`
-        : `${EMOJI.SUCCES} Aucun superviseur sélectionné : la liste des superviseurs est vide.`,
-    ),
+  const result = ephemeralText(
+    members.length
+      ? `${EMOJI.SUCCES} **Superviseurs enregistrés (${members.length}) :**\n${members.map((m) => `> - <@${m.id}>`).join('\n')}`
+      : `${EMOJI.SUCCES} Aucun superviseur sélectionné : la liste des superviseurs est vide.`,
   );
+  // Modal ouvert depuis le menu de gestion : menu remis à zéro, résultat en dessous.
+  if (from === 'menu' && interaction.message) {
+    await interaction.update(buildGestionMenu());
+    return interaction.followUp(result);
+  }
+  return interaction.reply(result);
 }
 
 /**

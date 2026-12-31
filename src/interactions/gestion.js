@@ -7,6 +7,7 @@ const vehicles = require('../gestion/vehicles');
 const places = require('../gestion/places');
 const separators = require('../gestion/separators');
 const { openSupervisorModal } = require('../gestion/supervisors');
+const { buildGestionMenu } = require('../gestion/menu');
 const { ephemeralPanel, getDeleteSelection, normalizeSpaces } = require('../gestion/ui');
 const { ephemeralText } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
@@ -16,17 +17,27 @@ const EMOJI = require('../emoji');
 const isDuplicate = (error) => error?.code === 11000;
 
 /* ------------------------------------------------------------------ */
-/* Boutons du message /gestion : chacun ouvre son panneau (éphémère)   */
+/* Menu de /gestion : chaque partie ouvre son panneau (éphémère)       */
 /* ------------------------------------------------------------------ */
 
-const handleMenuPlaces = async (interaction) => interaction.reply(ephemeralPanel(await places.renderPlacePanel(interaction.guildId)));
-const handleMenuVehicles = async (interaction) =>
-  interaction.reply(ephemeralPanel(await vehicles.renderVehiclePanel(interaction.guildId)));
-const handleMenuSupervisors = (interaction) => openSupervisorModal(interaction);
-const handleMenuSeparators = async (interaction) =>
-  interaction.reply(ephemeralPanel(await separators.renderSeparatorPanel(interaction.guild)));
-const handleMenuUpr = (interaction) =>
-  interaction.reply(ephemeralText(`${EMOJI.INFO} Agents UPR : cette partie sera définie plus tard.`));
+const PANELS = {
+  lieux: (interaction) => places.renderPlacePanel(interaction.guildId),
+  vehicules: (interaction) => vehicles.renderVehiclePanel(interaction.guildId),
+  sep: (interaction) => separators.renderSeparatorPanel(interaction.guild),
+};
+
+/**
+ * Choix dans le menu de gestion : le menu est remis à zéro (pour pouvoir rechoisir la même partie), puis le
+ * panneau s'ouvre en dessous. Superviseurs : modal directement (remis à zéro à son envoi).
+ */
+async function handleGestionMenu(interaction) {
+  const [choice] = interaction.values;
+  if (choice === 'sup') return openSupervisorModal(interaction);
+  const render = PANELS[choice];
+  if (!render) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Choix inconnu.`));
+  await interaction.update(buildGestionMenu());
+  return interaction.followUp(ephemeralPanel(await render(interaction)));
+}
 
 /* ------------------------------------------------------------------ */
 /* Véhicules                                                           */
@@ -269,11 +280,7 @@ async function handleSeparatorTextModal(interaction) {
 }
 
 module.exports = {
-  handleMenuPlaces,
-  handleMenuVehicles,
-  handleMenuSupervisors,
-  handleMenuSeparators,
-  handleMenuUpr,
+  handleGestionMenu,
   handleVehiclePage,
   handleVehicleAddButton,
   handleVehicleAddModal,

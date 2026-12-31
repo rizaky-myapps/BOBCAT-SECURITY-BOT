@@ -110,11 +110,7 @@ const componentHandlers = {
   'patrouille:grantno': patrol.handleGrantAbort,
   'patrouille:details': patrol.handleDetailsButton,
   // /gestion
-  'ges:lieux': gestion.handleMenuPlaces,
-  'ges:vehicules': gestion.handleMenuVehicles,
-  'ges:sup': gestion.handleMenuSupervisors,
-  'ges:sep': gestion.handleMenuSeparators,
-  'ges:upr': gestion.handleMenuUpr,
+  'ges:menu': gestion.handleGestionMenu,
   'veh:page': gestion.handleVehiclePage,
   'veh:add': gestion.handleVehicleAddButton,
   'veh:addsub': gestion.handleVehicleAddModal,

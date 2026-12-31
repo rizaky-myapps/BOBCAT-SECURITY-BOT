@@ -46,7 +46,7 @@ function clockAfter(clock, start) {
 /** Durée lisible : « 2 min », « 45 min », « 1h05 ». */
 function formatDuration(ms) {
   const minutes = Math.round(ms / 60000);
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return `${minutes} minute${minutes > 1 ? 's' : ''}`;
   return `${Math.floor(minutes / 60)}h${pad(minutes % 60)}`;
 }
 

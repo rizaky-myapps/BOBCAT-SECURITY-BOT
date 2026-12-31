@@ -4,7 +4,7 @@ const { renderGestionMenu } = require('../gestion/menu');
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('gestion')
-    .setDescription('Lieux de patrouille, véhicules, superviseurs ATM, séparateurs et agents UPR')
+    .setDescription('Lieux de patrouille, superviseurs ATM, véhicules et séparateurs de semaine')
     .setContexts(InteractionContextType.Guild),
 
   /** Affiche le message de gestion (5 boutons). */

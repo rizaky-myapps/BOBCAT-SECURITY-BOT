@@ -45,14 +45,18 @@ const agentLine = (guild, userId) => {
 /** Lieu en cours (pas encore quitté), ou null. */
 const currentVisit = (patrol) => patrol.visits.find((visit) => !visit.leftAt) ?? null;
 
-/** Passage sur un lieu : arrivée → départ (ou « En cours... ») et temps passé ; raison du dépassement s'il y en a une. */
+/** Texte sur une ligne, sans accent grave (affiché entre accents graves). */
+const inline = (value) => value.replace(/`/g, "'").replace(/\s*\n\s*/g, ' ');
+
+/**
+ * Passage sur un lieu : temps passé (ou « En cours... ») ; raison du dépassement s'il y en a une. Les heures
+ * d'arrivée et de départ sont dans l'historique (👁️).
+ */
 function visitLines(visit) {
   const place = `${visit.emoji ? `${visit.emoji} ` : ''}**${visit.name}**`;
-  const time = visit.leftAt
-    ? `\`${formatClock(visit.arrivedAt)}\` → \`${formatClock(visit.leftAt)}\` • \`${formatDuration(visit.leftAt - visit.arrivedAt)}\``
-    : `\`${formatClock(visit.arrivedAt)}\` → \`En cours...\``;
-  const lines = [`> - ${place} • ${time}`];
-  if (visit.reason) lines.push(`>   - **Raison du dépassement :** ${visit.reason}`);
+  const time = visit.leftAt ? formatDuration(visit.leftAt - visit.arrivedAt) : 'En cours...';
+  const lines = [`> - ${place} • \`${time}\``];
+  if (visit.reason) lines.push(`>   -# \`Raison : ${inline(visit.reason)}\``);
   return lines;
 }
 

@@ -45,7 +45,8 @@ async function openSupervisorModal(interaction) {
     default: currentIds.has(member.id),
   }));
 
-  return interaction.showModal(buildSupervisorModal(options, role.name));
+  // Ouvert depuis le menu de gestion : à l'envoi, le menu est remis à zéro.
+  return interaction.showModal(buildSupervisorModal(options, role.name).setCustomId('sup:save:menu'));
 }
 
 module.exports = { openSupervisorModal };
