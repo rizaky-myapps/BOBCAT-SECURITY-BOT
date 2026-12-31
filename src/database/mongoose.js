@@ -4,6 +4,22 @@ const { logAction } = require('../utils/logger');
 
 mongoose.set('strictQuery', true);
 
+/** Anciens noms des collections → nouveaux, dans l'ordre (un nom a pu changer plusieurs fois). */
+const COLLECTION_RENAMES = [
+  ['PDS-ATM', 'Session-ATM-PDS'],
+  ['Sessions-ATM', 'Session-ATM'],
+  ['Sessions-ATM-Draft', 'Session-ATM-Draft'],
+  ['Lieu-Patrouille-List', 'Patrouille-Lieux'],
+  ['Patrouille', 'Patrouille-EnCours'],
+  ['Session-ATM', 'ATM-EnCours'],
+  ['Session-ATM-Basket', 'ATM-Terminee'],
+  ['Session-ATM-Draft', 'ATM-Brouillons'],
+  ['Session-ATM-Experience', 'ATM-ExNewAgent'],
+  ['Session-ATM-PDS', 'ATM-PDS'],
+  ['Superviseur-List', 'ATM-Superviseur'],
+  ['Separateur-List', 'Separateur-Salons'],
+];
+
 /** Délai entre deux tentatives de connexion au démarrage. */
 const RETRY_DELAY = 10_000;
 
@@ -37,23 +53,29 @@ async function connectDatabase(uri, dbName) {
     }
   }
   logAction('MongoDB', `Connecté à la base « ${mongoose.connection.name} »`);
-  // Anciens noms des collections.
-  await renameCollection('PDS-ATM', 'Session-ATM-PDS');
-  await renameCollection('Sessions-ATM', 'Session-ATM');
-  await renameCollection('Sessions-ATM-Draft', 'Session-ATM-Draft');
+  // Mongoose crée les collections (vides) au démarrage : on attend la fin, puis on les remplace par les anciennes.
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init().catch(() => null)));
+  for (const [from, to] of COLLECTION_RENAMES) await renameCollection(from, to);
 
   mongoose.connection.on('error', (error) => console.error('[MongoDB] Erreur :', error));
   mongoose.connection.on('disconnected', () => console.warn('[MongoDB] Connexion perdue : reconnexion automatique en cours…'));
   mongoose.connection.on('reconnected', () => logAction('MongoDB', 'Reconnecté à la base'));
 }
 
-/** Renomme une collection existante (une seule fois : si l'ancienne existe et pas la nouvelle). */
+/**
+ * Renomme une collection existante, une seule fois : si l'ancienne existe et que la nouvelle n'existe pas ou est
+ * vide (Mongoose a pu la créer vide au démarrage, avant le renommage).
+ */
 async function renameCollection(from, to) {
-  const names = (await mongoose.connection.db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name);
-  if (names.includes(from) && !names.includes(to)) {
-    await mongoose.connection.db.renameCollection(from, to);
-    logAction('BDD', `Collection « ${from} » renommée en « ${to} »`);
+  const { db } = mongoose.connection;
+  const names = (await db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name);
+  if (!names.includes(from)) return;
+  if (names.includes(to) && (await db.collection(to).estimatedDocumentCount()) > 0) {
+    console.warn(`[MongoDB] « ${from} » et « ${to} » contiennent toutes les deux des données : « ${from} » n'est pas renommée.`);
+    return;
   }
+  await db.renameCollection(from, to, { dropTarget: true });
+  logAction('BDD', `Collection « ${from} » renommée en « ${to} »`);
 }
 
 async function disconnectDatabase() {

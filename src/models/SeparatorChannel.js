@@ -14,4 +14,4 @@ const separatorChannelSchema = new Schema(
 
 separatorChannelSchema.index({ guildId: 1, channelId: 1 }, { unique: true });
 
-module.exports = model('Separateur-List', separatorChannelSchema, 'Separateur-List');
+module.exports = model('Separateur-Salons', separatorChannelSchema, 'Separateur-Salons');

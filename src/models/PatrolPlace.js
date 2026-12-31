@@ -21,4 +21,4 @@ const patrolPlaceSchema = new Schema(
 
 patrolPlaceSchema.index({ guildId: 1, nameKey: 1 }, { unique: true });
 
-module.exports = model('Lieu-Patrouille-List', patrolPlaceSchema, 'Lieu-Patrouille-List');
+module.exports = model('Patrouille-Lieux', patrolPlaceSchema, 'Patrouille-Lieux');

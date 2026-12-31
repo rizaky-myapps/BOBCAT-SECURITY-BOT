@@ -9,6 +9,7 @@ const {
 } = require('discord.js');
 const { isValidObjectId } = require('mongoose');
 const Patrol = require('../models/Patrol');
+const { archivePatrol, findPatrol, restorePatrol } = require('../patrouille/store');
 const PatrolPlace = require('../models/PatrolPlace');
 const { config } = require('../config');
 const { hasRole } = require('../atm/service');
@@ -153,14 +154,16 @@ const patrolLink = (patrol) =>
 /**
  * Enregistre la patrouille (et l'action dans l'historique), puis met à jour son message. Action faite depuis un
  * message éphémère (confirmation, rappel) : ce message affiche `done`. `log` : action envoyée dans le salon des logs.
- * @param {{ text: string, done: string, log?: { action: string, details?: string[] } }} options
+ * `persist` : enregistrement (par défaut, dans sa collection actuelle) ; renvoie la patrouille enregistrée.
+ * @param {{ text: string, done: string, log?: { action: string, details?: string[] }, persist?: Function }} options
  */
-async function savePatrol(interaction, patrol, { text, done, log }) {
+async function savePatrol(interaction, patrol, { text, done, log, persist = (doc) => doc.save() }) {
   track(patrol, interaction, text);
   try {
-    await patrol.save();
+    patrol = await persist(patrol);
   } catch (error) {
-    if (error.name !== 'VersionError') throw error;
+    // Modifiée entre-temps, ou réouverte deux fois en même temps.
+    if (error.name !== 'VersionError' && error.code !== 11000) throw error;
     return reply(interaction, VERSION_ERROR);
   }
   logAction('Patrouille', `${patrol.name} : ${who(interaction)} ${text.replace(/\*\*|`/g, '')}`);
@@ -208,7 +211,7 @@ function statusError(patrol, expected) {
  * @param {'add'|'edit'|'leave'|'fix'|'cancel'|'end'|'reopen'} action Action refaite si la direction confirme vouloir gérer la patrouille.
  */
 async function loadPatrol(interaction, id, action, { status = 'in_progress' } = {}) {
-  const patrol = isValidObjectId(id) ? await Patrol.findById(id) : null;
+  const patrol = await findPatrol(id);
   const error = patrol ? statusError(patrol, status) : `${EMOJI.ERREUR} Cette patrouille est introuvable.`;
   if (error) {
     await reply(interaction, error);
@@ -555,6 +558,7 @@ async function handleCancelConfirm(interaction, [id]) {
       if (error.code !== 10008) console.error('[Patrouille] Suppression du message impossible :', error);
     }
   }
+  await archivePatrol(patrol);
   logAction('Patrouille', `${patrol.name} annulée par ${who(interaction)} : message supprimé`);
   logChange(interaction, `a annulé la patrouille **${patrol.name}**`, [`> **Lancée le :** <t:${toUnix(patrol.startedAt)}:f> par <@${patrol.creatorId}>`]);
   return interaction.update(textMessage(`${EMOJI.SUPPRESSION} Patrouille **${patrol.name}** annulée : son message a été supprimé.`));
@@ -597,6 +601,11 @@ async function handleEndConfirm(interaction, [id]) {
   patrol.endedAt = new Date();
   return savePatrol(interaction, patrol, {
     text: 'a terminé la patrouille',
+    persist: async (doc) => {
+      await doc.save();
+      await archivePatrol(doc);
+      return doc;
+    },
     done: `Patrouille **${patrol.name}** terminée à \`${formatClock(patrol.endedAt)}\`.`,
   });
 }
@@ -620,6 +629,7 @@ async function reopenPatrol(interaction, id) {
     text: 'a réouvert la patrouille',
     done: `Patrouille **${patrol.name}** réouverte : ses boutons de gestion sont de nouveau affichés.`,
     log: { action: `a réouvert la patrouille **${patrol.name}**` },
+    persist: restorePatrol,
   });
 }
 
@@ -629,7 +639,7 @@ async function reopenPatrol(interaction, id) {
 
 /** « Oui » : la direction peut gérer cette patrouille (gardé pour toujours), puis l'action demandée est faite. */
 async function handleGrantConfirm(interaction, [id, action]) {
-  const patrol = isValidObjectId(id) ? await Patrol.findById(id) : null;
+  const patrol = await findPatrol(id);
   if (!patrol) return reply(interaction, `${EMOJI.ERREUR} Cette patrouille est introuvable.`);
   if (!hasRole(interaction.member, config.roles.direction)) {
     return reply(interaction, `${EMOJI.INTERDIT} Seuls les agents de la patrouille et la direction peuvent la gérer.`);
@@ -689,7 +699,7 @@ function renderDetails(patrol) {
 
 /** 👁️ : détails de tout ce qui a été fait sur la patrouille (message visible seulement par celui qui clique). */
 async function handleDetailsButton(interaction, [id]) {
-  const patrol = isValidObjectId(id) ? await Patrol.findById(id) : null;
+  const patrol = await findPatrol(id);
   if (!patrol) return reply(interaction, `${EMOJI.ERREUR} Cette patrouille est introuvable.`);
   return interaction.reply(ephemeralText(renderDetails(patrol)));
 }

@@ -205,7 +205,7 @@ async function handlePlaceAddModal(interaction) {
     return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Le lieu « ${values.name} » est déjà enregistré.`));
   }
   logChange(interaction, 'a ajouté un lieu de patrouille', placeDetails(values));
-  logAction('BDD', `Création dans Lieu-Patrouille-List : ${values.emoji} ${values.name} (${values.when}, ${values.weeklyMaxMinutes} min / semaine, ${values.visitMaxMinutes ?? 'pas de limite'} par passage) par ${who(interaction)}`);
+  logAction('BDD', `Création dans Patrouille-Lieux : ${values.emoji} ${values.name} (${values.when}, ${values.weeklyMaxMinutes} min / semaine, ${values.visitMaxMinutes ?? 'pas de limite'} par passage) par ${who(interaction)}`);
   return updatePlacePanel(interaction);
 }
 
@@ -254,7 +254,7 @@ async function handlePlaceEditModal(interaction, [placeId, categoryValue, key]) 
   if (!place) return updatePenMessage(interaction, categoryValue, key, `${EMOJI.ERREUR} Ce lieu n'existe plus : la liste a été mise à jour.`);
   const changes = placeChanges(previous, place);
   if (changes.length) logChange(interaction, 'a modifié un lieu de patrouille', [placeLine(place), ...changes]);
-  logAction('BDD', `Modification dans Lieu-Patrouille-List : ${place.emoji} ${place.name} (${place.when}, ${place.weeklyMaxMinutes} min / semaine, ${place.visitMaxMinutes ?? 'pas de limite'} par passage) par ${who(interaction)}`);
+  logAction('BDD', `Modification dans Patrouille-Lieux : ${place.emoji} ${place.name} (${place.when}, ${place.weeklyMaxMinutes} min / semaine, ${place.visitMaxMinutes ?? 'pas de limite'} par passage) par ${who(interaction)}`);
   return updatePenMessage(interaction, categoryValue, key, `${EMOJI.SUCCES} « ${place.name} » modifié.`);
 }
 
@@ -274,7 +274,7 @@ async function handlePlacePenDeleteModal(interaction, [categoryValue, key]) {
     const deleted = await PatrolPlace.find({ _id: { $in: ids }, guildId: interaction.guildId });
     await PatrolPlace.deleteMany({ _id: { $in: ids }, guildId: interaction.guildId });
     if (deleted.length) {
-      logAction('BDD', `Suppression dans Lieu-Patrouille-List : ${deleted.map((p) => p.name).join(', ')} par ${who(interaction)}`);
+      logAction('BDD', `Suppression dans Patrouille-Lieux : ${deleted.map((p) => p.name).join(', ')} par ${who(interaction)}`);
       logChange(interaction, `a supprimé ${count(deleted.length, 'un lieu de patrouille', 'lieux de patrouille')}`, deleted.map(placeLine));
       notice = `${EMOJI.SUCCES} Supprimé(s) : ${deleted.map((p) => `« ${p.name} »`).join(', ')}.`;
     }
@@ -304,7 +304,7 @@ async function handleSeparatorAddModal(interaction) {
         },
       })),
     );
-    logAction('BDD', `Ajout dans Separateur-List : ${ids.join(', ')} par ${who(interaction)}`);
+    logAction('BDD', `Ajout dans Separateur-Salons : ${ids.join(', ')} par ${who(interaction)}`);
     if (added.length) {
       logChange(interaction, `a ajouté ${count(added.length, 'un salon', 'salons')} aux séparateurs`, added.map((id) => `> - <#${id}>`));
     }
@@ -324,7 +324,7 @@ async function handleSeparatorDeleteModal(interaction) {
     const removed = (await SeparatorChannel.find({ guildId: interaction.guildId, channelId: { $in: ids } })).map((e) => e.channelId);
     const { deletedCount } = await SeparatorChannel.deleteMany({ guildId: interaction.guildId, channelId: { $in: ids } });
     if (deletedCount) {
-      logAction('BDD', `Suppression dans Separateur-List : ${ids.join(', ')} par ${who(interaction)}`);
+      logAction('BDD', `Suppression dans Separateur-Salons : ${ids.join(', ')} par ${who(interaction)}`);
       logChange(interaction, `a retiré ${count(removed.length, 'un salon', 'salons')} des séparateurs`, removed.map((id) => `> - <#${id}>`));
     }
   }
@@ -407,7 +407,7 @@ async function handleSupervisorAddModal(interaction) {
         },
       })),
     );
-    logAction('BDD', `Ajout dans Superviseur-List : ${added.map((m) => `${m.displayName} (${m.id})`).join(', ')} par ${who(interaction)}`);
+    logAction('BDD', `Ajout dans ATM-Superviseur : ${added.map((m) => `${m.displayName} (${m.id})`).join(', ')} par ${who(interaction)}`);
     if (fresh.length) {
       logChange(
         interaction,
@@ -436,7 +436,7 @@ async function handleSupervisorDeleteModal(interaction) {
     const removed = await Supervisor.find({ guildId: interaction.guildId, userId: { $in: ids } });
     const { deletedCount } = await Supervisor.deleteMany({ guildId: interaction.guildId, userId: { $in: ids } });
     if (deletedCount) {
-      logAction('BDD', `Suppression dans Superviseur-List : ${ids.join(', ')} par ${who(interaction)}`);
+      logAction('BDD', `Suppression dans ATM-Superviseur : ${ids.join(', ')} par ${who(interaction)}`);
       logChange(
         interaction,
         `a retiré ${count(removed.length, 'un superviseur', 'superviseurs')}`,

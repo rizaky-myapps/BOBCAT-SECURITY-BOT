@@ -197,13 +197,13 @@ async function createPds(interaction, { session = null, agentIds = [], mallettes
     pds.channelId = channel.id;
     pds.messageId = message.id;
     await pds.save();
-    logAction('BDD', `Création dans Session-ATM-PDS : PDS ${pds._id}`);
+    logAction('BDD', `Création dans ATM-PDS : PDS ${pds._id}`);
     logAction('PDS', `PDS n°${pds.number} créée par ${interaction.user.id} (${session ? `session ${session._id}` : 'sans session'}, ${mallettes} mallette(s)) : ${message.url}`);
     return { pds, message };
   } catch (error) {
     if (pds) {
       await pds.deleteOne().catch(() => null);
-      logAction('BDD', `Suppression dans Session-ATM-PDS : PDS ${pds._id} (envoi impossible)`);
+      logAction('BDD', `Suppression dans ATM-PDS : PDS ${pds._id} (envoi impossible)`);
     }
     await deleteImage(image.publicId).catch(() => null);
     throw error;

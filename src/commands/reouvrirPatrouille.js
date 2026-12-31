@@ -1,5 +1,5 @@
 const { ApplicationCommandType, ContextMenuCommandBuilder, InteractionContextType } = require('discord.js');
-const Patrol = require('../models/Patrol');
+const { findPatrolByMessage } = require('../patrouille/store');
 const { reopenPatrol } = require('../interactions/patrouille');
 const { ephemeralText } = require('../utils/v2');
 const EMOJI = require('../emoji');
@@ -17,7 +17,7 @@ module.exports = {
    * @param {import('discord.js').MessageContextMenuCommandInteraction} interaction
    */
   async execute(interaction) {
-    const patrol = await Patrol.findOne({ messageId: interaction.targetId });
+    const patrol = await findPatrolByMessage(interaction.targetId);
     if (!patrol) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Ce message n'est pas une patrouille.`));
     return reopenPatrol(interaction, String(patrol._id));
   },

@@ -58,7 +58,7 @@ async function showPreview(interaction) {
   let draft = await AtmDraft.findOne(owner).sort({ createdAt: -1 });
   if (!draft) {
     draft = await AtmDraft.create(owner);
-    logAction('BDD', `Création dans Session-ATM-Draft : brouillon ${draft._id} pour ${interaction.user.id}`);
+    logAction('BDD', `Création dans ATM-Brouillons : brouillon ${draft._id} pour ${interaction.user.id}`);
   }
   const preview = renderPreview(draft, interaction.guild);
 

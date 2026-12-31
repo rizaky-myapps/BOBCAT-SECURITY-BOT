@@ -45,7 +45,7 @@ async function checkSupervisorRoles(client) {
 
     if (Date.now() - supervisor.roleLostAt.getTime() >= SUPERVISOR_ROLE_GRACE) {
       await Supervisor.deleteOne({ _id: supervisor._id });
-      logAction('BDD', `Suppression dans Superviseur-List : ${supervisor.userId} (rôle CO ATM perdu depuis 1h)`);
+      logAction('BDD', `Suppression dans ATM-Superviseur : ${supervisor.userId} (rôle CO ATM perdu depuis 1h)`);
       // Pseudo de serveur (« [13] • Kayden Wiliam »), à défaut le nom enregistré à l'ajout.
       const name = formatAgentName(member?.displayName ?? supervisor.name ?? '') || supervisor.userId;
       await sendLog(

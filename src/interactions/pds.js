@@ -100,7 +100,7 @@ async function handlePdsDeleteButton(interaction, [id]) {
   const deleted = await PdsAtm.findOneAndDelete({ _id: pds._id });
   if (!deleted) return interaction.update(textMessage(`${EMOJI.INFO} Cette PDS a déjà été supprimée.`));
   await interaction.deferUpdate();
-  logAction('BDD', `Suppression dans Session-ATM-PDS : PDS ${deleted._id} (n°${deleted.number}) par ${who(interaction)}`);
+  logAction('BDD', `Suppression dans ATM-PDS : PDS ${deleted._id} (n°${deleted.number}) par ${who(interaction)}`);
   logChange(interaction, `a supprimé la PDS n°${String(deleted.number).padStart(2, '0')}`, [
     session ? `> **Session :** ${sessionUrl(session)}` : '> **Remplissage unique sans session**',
     ...(deleted.createdAt ? [`> **Postée le :** <t:${toUnix(deleted.createdAt)}:f> par <@${deleted.createdBy}>`] : []),

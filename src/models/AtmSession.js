@@ -113,4 +113,4 @@ const atmSessionSchema = new Schema(
   { timestamps: true },
 );
 
-module.exports = model('Session-ATM', atmSessionSchema, 'Session-ATM');
+module.exports = model('ATM-EnCours', atmSessionSchema, 'ATM-EnCours');

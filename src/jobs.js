@@ -16,12 +16,13 @@ const { isDatabaseConnected, isNetworkError } = require('./database/mongoose');
 const { scheduleSeparators } = require('./gestion/separatorJob');
 const { isExperienceLoaded, loadExperience } = require('./atm/experience');
 const { lockStandalonePdsEdits } = require('./atm/pds');
+const { moveFinishedPatrols } = require('./patrouille/store');
 const { logAction } = require('./utils/logger');
 
 /** Supprime les brouillons non envoyés créés il y a plus de 5h. */
 async function deleteExpiredDrafts() {
   const { deletedCount } = await AtmDraft.deleteMany({ createdAt: { $lte: new Date(Date.now() - DRAFT_LIFETIME) } });
-  if (deletedCount) logAction('BDD', `Suppression dans Session-ATM-Draft : ${deletedCount} brouillon(s) non envoyé(s) depuis 5h`);
+  if (deletedCount) logAction('BDD', `Suppression dans ATM-Brouillons : ${deletedCount} brouillon(s) non envoyé(s) depuis 5h`);
 }
 
 /**
@@ -55,6 +56,7 @@ function startJobs(client) {
   every(SESSION_CHECK_INTERVAL, 'Remplissages uniques sans session', () => lockStandalonePdsEdits(client));
   every(DRAFT_CLEANUP_INTERVAL, 'Brouillons', deleteExpiredDrafts);
   every(DRAFT_CLEANUP_INTERVAL, 'Corbeille', moveClosedSessionsToBasket);
+  every(DRAFT_CLEANUP_INTERVAL, 'Patrouilles terminées', moveFinishedPatrols);
   every(SUPERVISOR_CHECK_INTERVAL, 'Supervision', () => expirePendingRequests(client));
   every(SUPERVISOR_ROLE_CHECK_INTERVAL, 'Superviseurs', () => checkSupervisorRoles(client));
   every(SESSION_CHECK_INTERVAL, 'Sessions', async () => {

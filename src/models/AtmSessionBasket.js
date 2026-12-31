@@ -5,4 +5,4 @@ const AtmSession = require('./AtmSession');
 const basketSchema = AtmSession.schema.clone();
 basketSchema.add({ movedAt: { type: Date, default: Date.now } });
 
-module.exports = model('Session-ATM-Basket', basketSchema, 'Session-ATM-Basket');
+module.exports = model('ATM-Terminee', basketSchema, 'ATM-Terminee');

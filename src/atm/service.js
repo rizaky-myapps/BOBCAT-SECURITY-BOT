@@ -374,19 +374,19 @@ async function postSessionMessage(client, session) {
 async function publishSession(interaction, draft) {
   await fetchAtmChannel(interaction.client); // vérifie le salon avant de créer la session
   const session = await AtmSession.create(sessionDataFromDraft(interaction.guild, draft));
-  logAction('BDD', `Création dans Session-ATM : session ${session._id}`);
+  logAction('BDD', `Création dans ATM-EnCours : session ${session._id}`);
   try {
     const message = await postSessionMessage(interaction.client, session);
     logAction('Session', `Session ${session._id} publiée par ${session.creatorId} (prévue le ${formatDateTime(session.scheduledAt, config.timezone)}) : ${message.url}`);
     return { session, message };
   } catch (error) {
     await session.deleteOne().catch(() => null);
-    logAction('BDD', `Suppression dans Session-ATM : session ${session._id} (publication impossible)`);
+    logAction('BDD', `Suppression dans ATM-EnCours : session ${session._id} (publication impossible)`);
     throw error;
   }
 }
 
-/** Déplace une session annulée ou terminée dans la corbeille (collection Session-ATM-Basket). */
+/** Déplace une session annulée ou terminée dans la corbeille (collection ATM-Terminee). */
 async function moveToBasket(session) {
   try {
     await AtmSessionBasket.create({ ...session.toObject(), movedAt: new Date() });
@@ -394,7 +394,7 @@ async function moveToBasket(session) {
     if (error.code !== 11000) throw error; // déjà dans la corbeille
   }
   await AtmSession.deleteOne({ _id: session._id });
-  logAction('BDD', `Session ${session._id} (${session.status}) déplacée de Session-ATM vers Session-ATM-Basket`);
+  logAction('BDD', `Session ${session._id} (${session.status}) déplacée de ATM-EnCours vers ATM-Terminee`);
 }
 
 /** Session active, ou à défaut dans la corbeille (annulée / terminée). */

@@ -17,4 +17,4 @@ const atmExperienceSchema = new Schema(
 
 atmExperienceSchema.index({ guildId: 1, userId: 1 }, { unique: true });
 
-module.exports = model('Session-ATM-Experience', atmExperienceSchema, 'Session-ATM-Experience');
+module.exports = model('ATM-ExNewAgent', atmExperienceSchema, 'ATM-ExNewAgent');

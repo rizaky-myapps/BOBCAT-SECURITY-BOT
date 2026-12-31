@@ -30,4 +30,4 @@ const pdsAtmSchema = new Schema(
 
 pdsAtmSchema.index({ guildId: 1, dayKey: 1, number: 1 }, { unique: true });
 
-module.exports = model('Session-ATM-PDS', pdsAtmSchema, 'Session-ATM-PDS');
+module.exports = model('ATM-PDS', pdsAtmSchema, 'ATM-PDS');

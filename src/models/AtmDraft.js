@@ -43,4 +43,4 @@ const atmDraftSchema = new Schema({
   createdAt: { type: Date, default: Date.now },
 });
 
-module.exports = model('Session-ATM-Draft', atmDraftSchema, 'Session-ATM-Draft');
+module.exports = model('ATM-Brouillons', atmDraftSchema, 'ATM-Brouillons');

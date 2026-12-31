@@ -519,7 +519,7 @@ async function sendSession(interaction, id, confirmed) {
   // Suppression atomique : empêche un double envoi en cas de double clic.
   const claimed = await AtmDraft.findOneAndDelete({ _id: draft._id });
   if (!claimed) return interaction.deferUpdate();
-  logAction('BDD', `Suppression dans Session-ATM-Draft : brouillon ${claimed._id} (session postée)`);
+  logAction('BDD', `Suppression dans ATM-Brouillons : brouillon ${claimed._id} (session postée)`);
 
   await interaction.deferUpdate();
   try {
@@ -530,7 +530,7 @@ async function sendSession(interaction, id, confirmed) {
   } catch (error) {
     console.error('[ATM] Publication impossible :', error);
     await AtmDraft.create(claimed.toObject()).catch(() => null);
-    logAction('BDD', `Création dans Session-ATM-Draft : brouillon ${claimed._id} restauré (publication impossible)`);
+    logAction('BDD', `Création dans ATM-Brouillons : brouillon ${claimed._id} restauré (publication impossible)`);
     await interaction.followUp(ephemeralText(`${EMOJI.ERREUR} Impossible de publier la session : ${error.message}`));
   }
 }
