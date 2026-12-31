@@ -7,17 +7,20 @@ const { hasRole } = require('../atm/service');
 const { sortPlaces } = require('../gestion/places');
 const { AGENT_LIST_IDS } = require('../patrouille/agents');
 const { currentVisit, fetchPatrolChannel, renderPatrolMessage } = require('../patrouille/message');
-const { NAME_FIELD, PATROL_NAMES } = require('../patrouille/modal');
+const { NAME_FIELD, PATROL_NAMES, getUsedPatrolNames } = require('../patrouille/modal');
 const {
   ARRIVAL_FIELD,
   DEPARTURE_FIELD,
   REASON_FIELD,
+  REASON_REQUIRED_AFTER_MINUTES,
   VISIT_LIMIT_MINUTES,
   buildLeaveModal,
+  buildReasonModal,
   buildPlaceModal,
   getPickedPlaces,
 } = require('../patrouille/placeModal');
 const { HOUR, clockAfter, clockNear, formatClock, formatDuration, parseClock } = require('../patrouille/time');
+const { toUnix } = require('../utils/date');
 const { ephemeralText, textMessage } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
 const { PRIORITY, enqueue } = require('../utils/queue');
@@ -28,6 +31,10 @@ async function handlePatrolModal(interaction) {
   const { fields } = interaction;
   const [name] = fields.getStringSelectValues(NAME_FIELD);
   if (!PATROL_NAMES.includes(name)) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Réponse invalide, réessaie.`));
+  // Nom pris entre l'ouverture du modal et son envoi.
+  if ((await getUsedPatrolNames(interaction.guildId)).includes(name)) {
+    return interaction.reply(ephemeralText(`${EMOJI.ERREUR} La patrouille **${name}** est déjà en cours : relance /patrouille et choisis un autre nom.`));
+  }
 
   const agents = [...new Set(AGENT_LIST_IDS.filter((id) => fields.fields.has(id)).flatMap((id) => fields.getStringSelectValues(id)))].filter(
     (userId) => userId !== interaction.user.id,
@@ -173,8 +180,9 @@ async function handleLeavePlaceButton(interaction, [id]) {
 }
 
 /**
- * Départ du lieu : temps réel passé entre l'arrivée et le départ. Au-delà de 30 minutes, la raison du
- * dépassement est obligatoire.
+ * Départ du lieu : temps réel passé entre l'arrivée et le départ. Au-delà de 35 minutes (marge sur les 30
+ * réglementaires), la raison du dépassement est obligatoire : le message de refus propose de l'indiquer sans
+ * ressaisir l'heure de départ.
  */
 async function handleLeavePlaceModal(interaction, [id]) {
   const patrol = await loadPatrol(interaction, id);
@@ -193,14 +201,77 @@ async function handleLeavePlaceModal(interaction, [id]) {
   }
   const reason = interaction.fields.getTextInputValue(REASON_FIELD)?.trim() || null;
   const spent = leftAt - visit.arrivedAt;
-  if (spent > VISIT_LIMIT_MINUTES * 60000 && !reason) {
-    return reply(
-      interaction,
-      `${EMOJI.ERREUR} La patrouille est restée **${formatDuration(spent)}** sur **${visit.name}** : indique la raison du dépassement des ${VISIT_LIMIT_MINUTES} minutes réglementaires.\nLe départ n'a pas été enregistré.`,
+  if (spent > REASON_REQUIRED_AFTER_MINUTES * 60000 && !reason) {
+    const message = textMessage(
+      `${EMOJI.ERREUR} La patrouille est restée **${formatDuration(spent)}** sur **${visit.name}** (départ \`${formatClock(leftAt)}\`) : indique la raison du dépassement des ${VISIT_LIMIT_MINUTES} minutes réglementaires.\nLe départ n'a pas encore été enregistré.`,
+      {
+        buttons: [
+          new ButtonBuilder()
+            .setCustomId(`patrouille:reason:${id}:${toUnix(visit.arrivedAt)}:${toUnix(leftAt)}`)
+            .setStyle(ButtonStyle.Primary)
+            .setLabel('Indiquer la raison du dépassement'),
+        ],
+      },
     );
+    return interaction.reply({ ...message, flags: message.flags | MessageFlags.Ephemeral });
   }
   Object.assign(visit, { leftAt, reason });
   return savePatrol(interaction, patrol, `départ de ${visit.name} à ${formatClock(leftAt)} (${formatDuration(spent)})`);
+}
+
+/**
+ * Lieu en cours encore celui pour lequel le départ a été saisi (bouton « Indiquer la raison du dépassement ») ;
+ * répond à l'utilisateur (et renvoie null) sinon.
+ */
+async function loadLeavingVisit(interaction, id, arrivedUnix) {
+  const patrol = await loadPatrol(interaction, id);
+  if (!patrol) return null;
+  const visit = currentVisit(patrol);
+  if (!visit || String(toUnix(visit.arrivedAt)) !== arrivedUnix) {
+    await reply(interaction, `${EMOJI.ERREUR} Le lieu en cours a changé : utilise à nouveau « Quitter le lieu » sur le message de la patrouille.`);
+    return null;
+  }
+  return { patrol, visit };
+}
+
+/** « Indiquer la raison du dépassement » : modal avec seulement la raison. */
+async function handleReasonButton(interaction, [id, arrivedUnix, leftUnix]) {
+  const loaded = await loadLeavingVisit(interaction, id, arrivedUnix);
+  if (!loaded) return;
+  const spent = Number(leftUnix) * 1000 - loaded.visit.arrivedAt.getTime();
+  return interaction.showModal(
+    buildReasonModal({ customId: `patrouille:reasonsub:${id}:${arrivedUnix}:${leftUnix}`, placeName: loaded.visit.name, spent: formatDuration(spent) }),
+  );
+}
+
+/** Raison indiquée : départ enregistré avec l'heure déjà saisie, message de la patrouille mis à jour. */
+async function handleReasonModal(interaction, [id, arrivedUnix, leftUnix]) {
+  const loaded = await loadLeavingVisit(interaction, id, arrivedUnix);
+  if (!loaded) return;
+  const { patrol, visit } = loaded;
+  const reason = interaction.fields.getTextInputValue(REASON_FIELD)?.trim();
+  if (!reason) return reply(interaction, `${EMOJI.ERREUR} Indique la raison du dépassement.`);
+  const leftAt = new Date(Number(leftUnix) * 1000);
+  const spent = leftAt - visit.arrivedAt;
+  Object.assign(visit, { leftAt, reason });
+  try {
+    await patrol.save();
+  } catch (error) {
+    if (error.name !== 'VersionError') throw error;
+    return reply(interaction, `${EMOJI.ERREUR} La patrouille vient d'être modifiée par un autre agent : réessaie.`);
+  }
+  logAction('Patrouille', `${patrol.name} : départ de ${visit.name} à ${formatClock(leftAt)} (${formatDuration(spent)}, raison indiquée) (${who(interaction)})`);
+  if (patrol.channelId && patrol.messageId) {
+    try {
+      const channel = await interaction.client.channels.fetch(patrol.channelId);
+      await channel.messages.edit(patrol.messageId, renderPatrolMessage(interaction.guild, patrol));
+    } catch (error) {
+      console.error('[Patrouille] Mise à jour du message impossible :', error);
+    }
+  }
+  return interaction.update(
+    textMessage(`${EMOJI.SUCCES} Départ de **${visit.name}** enregistré à \`${formatClock(leftAt)}\` (${formatDuration(spent)}), avec la raison du dépassement.`),
+  );
 }
 
 /** « Annuler la patrouille » (aucune entreprise renseignée) : confirmation Oui / Non. */
@@ -267,6 +338,8 @@ module.exports = {
   handleEditPlaceModal,
   handleLeavePlaceButton,
   handleLeavePlaceModal,
+  handleReasonButton,
+  handleReasonModal,
   handleCancelButton,
   handleCancelConfirm,
   handleCancelAbort,

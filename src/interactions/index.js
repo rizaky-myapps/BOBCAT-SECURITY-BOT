@@ -95,6 +95,8 @@ const componentHandlers = {
   'patrouille:editsub': patrol.handleEditPlaceModal,
   'patrouille:leave': patrol.handleLeavePlaceButton,
   'patrouille:leavesub': patrol.handleLeavePlaceModal,
+  'patrouille:reason': patrol.handleReasonButton,
+  'patrouille:reasonsub': patrol.handleReasonModal,
   'patrouille:cancel': patrol.handleCancelButton,
   'patrouille:cancelyes': patrol.handleCancelConfirm,
   'patrouille:cancelno': patrol.handleCancelAbort,

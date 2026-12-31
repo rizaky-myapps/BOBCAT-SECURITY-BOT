@@ -1,7 +1,7 @@
 const { InteractionContextType, SlashCommandBuilder } = require('discord.js');
 const { config } = require('../config');
 const { getAgentLists } = require('../patrouille/agents');
-const { buildPatrolModal } = require('../patrouille/modal');
+const { PATROL_NAMES, buildPatrolModal, getUsedPatrolNames } = require('../patrouille/modal');
 const { ephemeralText } = require('../utils/v2');
 const EMOJI = require('../emoji');
 
@@ -11,13 +11,23 @@ module.exports = {
     .setDescription('Créer une patrouille')
     .setContexts(InteractionContextType.Guild),
 
-  /** Ouvre le modal : nom de la patrouille et agents (employés ayant un matricule, sauf l'émetteur). */
+  /**
+   * Ouvre le modal : nom de la patrouille (sauf ceux des patrouilles en cours) et agents (employés ayant un
+   * matricule, sauf l'émetteur).
+   */
   async execute(interaction) {
     if (!config.roles.employees) {
       return interaction.reply(
         ephemeralText(`${EMOJI.ERREUR} Le rôle employés n'est pas configuré (\`BOBCAT_EMPLOYEES_ROLE_ID\` dans le .env).`),
       );
     }
-    return interaction.showModal(buildPatrolModal(getAgentLists(interaction.guild, interaction.user.id)));
+    const used = await getUsedPatrolNames(interaction.guildId);
+    const names = PATROL_NAMES.filter((name) => !used.includes(name));
+    if (!names.length) {
+      return interaction.reply(
+        ephemeralText(`${EMOJI.ERREUR} Tous les noms de patrouille sont utilisés par des patrouilles en cours : termine-en une d'abord.`),
+      );
+    }
+    return interaction.showModal(buildPatrolModal(getAgentLists(interaction.guild, interaction.user.id), names));
   },
 };

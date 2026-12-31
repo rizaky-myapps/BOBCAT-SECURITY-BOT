@@ -8,6 +8,8 @@ const DEPARTURE_FIELD = 'depart';
 const REASON_FIELD = 'raison';
 /** Temps réglementaire sur un même lieu, en minutes. */
 const VISIT_LIMIT_MINUTES = 30;
+/** Raison obligatoire seulement au-delà de 35 minutes (marge pour ceux qui ne sont pas précis). */
+const REASON_REQUIRED_AFTER_MINUTES = 35;
 
 /**
  * Modal « Ajouter un lieu » / « Modifier le lieu en cours » : une ou deux listes d'entreprises
@@ -65,7 +67,22 @@ function buildLeaveModal({ customId, placeName, departure }) {
     );
 }
 
+/** Modal « Indiquer la raison du dépassement » : seulement la raison (le départ a déjà été saisi). */
+function buildReasonModal({ customId, placeName, spent }) {
+  return new ModalBuilder()
+    .setCustomId(customId)
+    .setTitle('Raison du dépassement')
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel(`Raison du dépassement des ${VISIT_LIMIT_MINUTES} minutes`)
+        .setDescription(`${spent} sur ${placeName}`.slice(0, 100))
+        .setTextInputComponent(new TextInputBuilder().setCustomId(REASON_FIELD).setStyle(TextInputStyle.Paragraph).setMaxLength(500)),
+    );
+}
+
 module.exports = {
+  REASON_REQUIRED_AFTER_MINUTES,
+  buildReasonModal,
   ARRIVAL_FIELD,
   DEPARTURE_FIELD,
   REASON_FIELD,

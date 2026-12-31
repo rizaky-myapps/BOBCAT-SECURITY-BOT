@@ -9,10 +9,12 @@ const NAME_FIELD = 'nom';
 const truncate = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 /**
- * Modal de /patrouille : nom de la patrouille, puis la ou les listes d'agents (une liste vide n'est pas affichée).
+ * Modal de /patrouille : nom de la patrouille (seulement ceux qui ne sont pas déjà utilisés par une patrouille en
+ * cours), puis la ou les listes d'agents (une liste vide n'est pas affichée).
  * @param {ReturnType<import('./agents').getAgentLists>} lists
+ * @param {string[]} names Noms disponibles
  */
-function buildPatrolModal(lists) {
+function buildPatrolModal(lists, names = PATROL_NAMES) {
   const modal = new ModalBuilder()
     .setCustomId('patrouille:sub')
     .setTitle('Patrouille')
@@ -23,7 +25,7 @@ function buildPatrolModal(lists) {
           new StringSelectMenuBuilder()
             .setCustomId(NAME_FIELD)
             .setPlaceholder('Sélectionne le nom de la patrouille')
-            .addOptions(PATROL_NAMES.map((name) => ({ label: name, value: name }))),
+            .addOptions(names.map((name) => ({ label: name, value: name }))),
         ),
     );
 
@@ -45,4 +47,10 @@ function buildPatrolModal(lists) {
   return modal;
 }
 
-module.exports = { PATROL_NAMES, NAME_FIELD, buildPatrolModal };
+/** Noms utilisés par une patrouille en cours du serveur. */
+async function getUsedPatrolNames(guildId) {
+  const Patrol = require('../models/Patrol');
+  return (await Patrol.find({ guildId, status: 'in_progress' })).map((patrol) => patrol.name);
+}
+
+module.exports = { PATROL_NAMES, NAME_FIELD, buildPatrolModal, getUsedPatrolNames };
