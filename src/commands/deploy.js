@@ -1,6 +1,6 @@
 const { config } = require('../config');
 const { commands, disabledCommands } = require('./index');
-const { logAction } = require('../utils/logger');
+const { setStartupFact } = require('../utils/startup');
 
 /** Nom affiché dans les logs : /atm pour une commande slash, « Supprimer la PDS » pour le menu contextuel. */
 const commandLabel = (command) => (command.type === 1 ? `/${command.name}` : `« ${command.name} »`);
@@ -19,16 +19,12 @@ async function deployCommands(client) {
 
   try {
     const registered = await client.application.commands.set(body, guildId ?? undefined);
-    logAction(
-      'Commandes',
-      `${registered.size} commande(s) enregistrée(s) ${guildId ? `sur le serveur ${guildId}` : 'globalement'} : ${registered.map(commandLabel).join(', ')}`,
-    );
-    if (disabledCommands.length) {
-      logAction(
-        'Commandes',
-        `Désactivée(s) dans config.json : ${disabledCommands.map((command) => commandLabel(command.data.toJSON())).join(', ')}`,
-      );
-    }
+    // Tableau de démarrage.
+    setStartupFact('commands', {
+      scope: guildId ? 'serveur' : 'globales (jusqu\'à 1h pour apparaître)',
+      registered: registered.map(commandLabel),
+      disabled: disabledCommands.map((command) => commandLabel(command.data.toJSON())),
+    });
   } catch (error) {
     console.error(
       `[Commandes] Enregistrement impossible${guildId ? ` (le bot est-il bien sur le serveur ${guildId} ?)` : ''} :`,

@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { addFallbackDnsServers, resilientLookup } = require('./dns');
 const { logAction } = require('../utils/logger');
+const { startupNote } = require('../utils/startup');
 
 mongoose.set('strictQuery', true);
 
@@ -52,7 +53,6 @@ async function connectDatabase(uri, dbName) {
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY));
     }
   }
-  logAction('MongoDB', `Connecté à la base « ${mongoose.connection.name} »`);
   // Mongoose crée les collections (vides) au démarrage : on attend la fin, puis on les remplace par les anciennes.
   await Promise.all(Object.values(mongoose.models).map((model) => model.init().catch(() => null)));
   for (const [from, to] of COLLECTION_RENAMES) await renameCollection(from, to);
@@ -75,7 +75,7 @@ async function renameCollection(from, to) {
     return;
   }
   await db.renameCollection(from, to, { dropTarget: true });
-  logAction('BDD', `Collection « ${from} » renommée en « ${to} »`);
+  startupNote('BDD', `Collection « ${from} » renommée en « ${to} »`);
 }
 
 async function disconnectDatabase() {

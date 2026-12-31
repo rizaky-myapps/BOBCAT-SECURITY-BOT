@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const { ensureLocalFile } = require('../utils/localFile');
-const { logAction } = require('../utils/logger');
+const { startupNote } = require('../utils/startup');
 const supprimerPds = require('./supprimerPds');
 const patrouille = require('./patrouille');
 const gestion = require('./gestion');
@@ -39,7 +39,7 @@ function loadCommandSettings() {
     throw new Error(`config.json : indique true ou false dans « commands » pour : ${invalid.join(', ')}`);
   }
   if (fromDefaults.length) {
-    logAction('Config', `config.json : valeur par défaut (config.example.json) utilisée pour ${fromDefaults.join(', ')}`);
+    startupNote('Config', `config.json : valeur par défaut (config.example.json) utilisée pour ${fromDefaults.join(', ')}`);
   }
   return settings;
 }

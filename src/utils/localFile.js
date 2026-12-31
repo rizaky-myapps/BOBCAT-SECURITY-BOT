@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { logAction } = require('./logger');
+const { startupNote } = require('./startup');
 
 /** Racine du projet (fichiers de configuration modifiables : config.json, emoji.txt). */
 const ROOT = path.join(__dirname, '..', '..');
@@ -15,7 +15,7 @@ function ensureLocalFile(name, exampleName) {
   const example = path.join(ROOT, exampleName);
   if (!fs.existsSync(file)) {
     fs.copyFileSync(example, file);
-    logAction('Config', `${name} absent : créé à partir de ${exampleName}`);
+    startupNote('Config', `${name} absent : créé à partir de ${exampleName}`);
   }
   return { file, example };
 }

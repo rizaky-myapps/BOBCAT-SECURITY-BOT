@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const dotenv = require('dotenv');
 const { ensureLocalFile } = require('./utils/localFile');
-const { logAction } = require('./utils/logger');
+const { startupNote } = require('./utils/startup');
 
 const KEYS = [
   // Statuts des sessions
@@ -124,7 +124,7 @@ function loadEmojis() {
   const missing = fromDefaults.filter((key) => !parseValue(defaults[key]));
   if (missing.length) throw new Error(`Émojis manquants dans emoji.txt : ${missing.join(', ')}`);
   if (fromDefaults.length) {
-    logAction('Config', `emoji.txt : valeur par défaut (emoji.example.txt) utilisée pour ${fromDefaults.join(', ')}`);
+    startupNote('Config', `emoji.txt : valeur par défaut (emoji.example.txt) utilisée pour ${fromDefaults.join(', ')}`);
   }
 
   const main = {};

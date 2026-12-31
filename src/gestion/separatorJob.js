@@ -4,6 +4,7 @@ const { config } = require('../config');
 const { isDatabaseConnected } = require('../database/mongoose');
 const { formatDate, formatDateTime, parseDateTime } = require('../utils/date');
 const { logAction } = require('../utils/logger');
+const { isStartupDone, setStartupFact } = require('../utils/startup');
 const { PRIORITY, enqueue } = require('../utils/queue');
 
 /** Envoi tous les dimanches à 23:59:59 (fuseau du .env). */
@@ -107,7 +108,9 @@ async function deleteTestSeparators(client, guildId) {
 /** Programme l'envoi des séparateurs tous les dimanches à 23:59:59. */
 function scheduleSeparators(client, from = Date.now()) {
   const next = getNextSendTime(from);
-  logAction('Séparateurs', `Prochain envoi le ${formatDateTime(next, config.timezone)}:${SEND_SECONDS}`);
+  const when = `${formatDateTime(next, config.timezone)}:${SEND_SECONDS}`;
+  if (isStartupDone()) logAction('Séparateurs', `Prochain envoi le ${when}`);
+  else setStartupFact('separatorsNext', when);
   setTimeout(async () => {
     try {
       // File des actions : poster les séparateurs (priorité 2).

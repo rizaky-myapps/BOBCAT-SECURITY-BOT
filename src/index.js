@@ -8,6 +8,7 @@ const { handleInteraction } = require('./interactions');
 const { deployCommands } = require('./commands/deploy');
 const { startJobs } = require('./jobs');
 const { applySavedPresence } = require('./gestion/botPresence');
+const { printStartupReport } = require('./startupReport');
 const { logAction } = require('./utils/logger');
 
 // GuildMembers (intent privilégié) : nécessaire pour lister les membres ayant le rôle superviseur (/gestion → Liste des superviseurs)
@@ -18,8 +19,7 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBit
 async function cacheGuildMembers(readyClient) {
   for (const guild of readyClient.guilds.cache.values()) {
     try {
-      const members = await guild.members.fetch();
-      logAction('Discord', `${members.size} membre(s) chargé(s) pour « ${guild.name} »`);
+      await guild.members.fetch();
     } catch (error) {
       console.error(`[Discord] Impossible de charger les membres de « ${guild.name} » :`, error);
     }
@@ -27,10 +27,11 @@ async function cacheGuildMembers(readyClient) {
 }
 
 client.once(Events.ClientReady, async (readyClient) => {
-  logAction('Discord', `Connecté en tant que ${readyClient.user.tag}`);
   await deployCommands(readyClient);
   await cacheGuildMembers(readyClient);
   startJobs(readyClient);
+  // Tableau de démarrage : bot, serveur, commandes, salons, rôles, base, réglages et remarques.
+  await printStartupReport(readyClient).catch((error) => console.error('[Bot] Tableau de démarrage impossible :', error));
 });
 
 // Statut et activité du bot (/gestion → Statut du bot) : remis à chaque connexion (Discord les oublie après une reconnexion complète).

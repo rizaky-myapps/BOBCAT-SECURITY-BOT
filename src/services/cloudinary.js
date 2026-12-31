@@ -7,9 +7,8 @@ const enabled = Boolean(cloudName && apiKey && apiSecret);
 
 if (enabled) {
   cloudinary.config({ cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret, secure: true });
-} else {
-  console.warn('[Cloudinary] Identifiants absents : l\'ajout de photos aux sessions est désactivé.');
 }
+// Identifiants absents : signalé dans le tableau de démarrage (ajout de photos aux sessions désactivé).
 
 const isCloudinaryEnabled = () => enabled;
 
