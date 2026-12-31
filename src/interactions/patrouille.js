@@ -9,7 +9,7 @@ const {
 } = require('discord.js');
 const { isValidObjectId } = require('mongoose');
 const Patrol = require('../models/Patrol');
-const { archivePatrol, findPatrol, restorePatrol } = require('../patrouille/store');
+const { archivePatrol, deletePatrol, findPatrol, restorePatrol } = require('../patrouille/store');
 const PatrolPlace = require('../models/PatrolPlace');
 const { config } = require('../config');
 const { hasRole } = require('../atm/service');
@@ -536,7 +536,7 @@ async function handleCancelButton(interaction, [id]) {
   );
 }
 
-/** « Oui » : patrouille annulée, son message est supprimé. */
+/** « Oui » : patrouille annulée, son message est supprimé et elle est supprimée de la base. */
 async function handleCancelConfirm(interaction, [id]) {
   const patrol = await loadPatrol(interaction, id, 'cancel');
   if (!patrol) return;
@@ -558,7 +558,7 @@ async function handleCancelConfirm(interaction, [id]) {
       if (error.code !== 10008) console.error('[Patrouille] Suppression du message impossible :', error);
     }
   }
-  await archivePatrol(patrol);
+  await deletePatrol(patrol);
   logAction('Patrouille', `${patrol.name} annulée par ${who(interaction)} : message supprimé`);
   logChange(interaction, `a annulé la patrouille **${patrol.name}**`, [`> **Lancée le :** <t:${toUnix(patrol.startedAt)}:f> par <@${patrol.creatorId}>`]);
   return interaction.update(textMessage(`${EMOJI.SUPPRESSION} Patrouille **${patrol.name}** annulée : son message a été supprimé.`));

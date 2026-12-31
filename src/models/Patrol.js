@@ -26,7 +26,7 @@ const historySchema = new Schema(
   { _id: false },
 );
 
-/** Patrouilles en cours (/patrouille) : message dans BOBCAT_PDS_PATROUILLE_CHANNEL_ID, lieux visités. Terminées ou annulées : Patrouille-Terminee. */
+/** Patrouilles en cours (/patrouille) : message dans BOBCAT_PDS_PATROUILLE_CHANNEL_ID, lieux visités. Terminées : Patrouille-Terminee ; annulées : supprimées. */
 const patrolSchema = new Schema(
   {
     guildId: { type: String, required: true, index: true },
