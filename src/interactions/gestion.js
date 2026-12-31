@@ -502,11 +502,33 @@ async function handleBotStatusSelect(interaction) {
   const previous = await botPresence.getPresenceSettings();
   const settings = await botPresence.savePresenceSettings({ status });
   botPresence.applyPresence(interaction.client, settings);
+  logAction('Bot', `Statut du bot : ${status} (${who(interaction)})`);
   if (previous.status !== status) {
     logChange(interaction, 'a modifié le statut du bot', [
       `> **Statut :** ${botPresence.statusLabel(previous.status)} → ${botPresence.statusLabel(status)}`,
     ]);
     logAction('BDD', `Modification dans Bot-Statut : statut ${status} par ${who(interaction)}`);
+  }
+  return updateBotPresencePanel(interaction);
+}
+
+async function handleBotCustomStatusButton(interaction) {
+  return interaction.showModal(botPresence.buildCustomStatusModal(await botPresence.getPresenceSettings()));
+}
+
+/** Modal « Modifier le statut personnalisé » : appliqué tout de suite et enregistré (vide = retiré). */
+async function handleBotCustomStatusModal(interaction) {
+  const customStatus = botPresence.readCustomStatus(interaction.fields);
+  const previous = await botPresence.getPresenceSettings();
+  const settings = await botPresence.savePresenceSettings({ customStatus });
+  botPresence.applyPresence(interaction.client, settings);
+  if (previous.customStatus !== customStatus) {
+    const show = (value) => (value ? `\`${value}\`` : 'aucun');
+    logChange(interaction, 'a modifié le statut personnalisé du bot', [
+      `> **Avant :** ${show(previous.customStatus)}`,
+      `> **Après :** ${show(customStatus)}`,
+    ]);
+    logAction('BDD', `Modification dans Bot-Statut : statut personnalisé « ${customStatus ?? ''} » par ${who(interaction)}`);
   }
   return updateBotPresencePanel(interaction);
 }
@@ -536,6 +558,8 @@ module.exports = {
   handleBotStatusSelect,
   handleBotActivityButton,
   handleBotActivityModal,
+  handleBotCustomStatusButton,
+  handleBotCustomStatusModal,
   handleSupervisorAddButton,
   handleSupervisorAddModal,
   handleSupervisorDeleteButton,

@@ -132,6 +132,8 @@ const componentHandlers = {
   'sep:del': gestion.handleSeparatorDeleteButton,
   'sep:delsub': gestion.handleSeparatorDeleteModal,
   'gbot:status': gestion.handleBotStatusSelect,
+  'gbot:custom': gestion.handleBotCustomStatusButton,
+  'gbot:customsub': gestion.handleBotCustomStatusModal,
   'gbot:activity': gestion.handleBotActivityButton,
   'gbot:activitysub': gestion.handleBotActivityModal,
   'sep:test': gestion.handleSeparatorTestButton,

@@ -8,6 +8,8 @@ const botPresenceSchema = new Schema(
     /** Type d'activité (ActivityType de Discord), null si aucune activité. */
     activityType: { type: Number, default: null },
     activityText: { type: String, default: null },
+    /** Statut personnalisé : bulle affichée à côté de l'avatar (ex. : « Version 6.21.1 »), null si aucun. */
+    customStatus: { type: String, default: null },
   },
   { timestamps: true },
 );

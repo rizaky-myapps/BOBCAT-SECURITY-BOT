@@ -32,27 +32,39 @@ const ACTIVITY_CHOICES = [
   { value: String(ActivityType.Watching), label: 'Regarde', prefix: 'Regarde' },
   { value: String(ActivityType.Listening), label: 'Écoute', prefix: 'Écoute' },
   { value: String(ActivityType.Competing), label: 'Participe à', prefix: 'Participe à' },
-  { value: String(ActivityType.Custom), label: 'Statut personnalisé (texte seul)', prefix: '' },
 ];
 
 /** Réglages enregistrés (gardés en mémoire pour les reconnexions). */
 let cached = null;
 
-const toSettings = (doc) => ({
-  status: doc?.status ?? 'online',
-  activityType: doc?.activityType ?? null,
-  activityText: doc?.activityText ?? null,
-});
+function toSettings(doc) {
+  const settings = {
+    status: doc?.status ?? 'online',
+    activityType: doc?.activityType ?? null,
+    activityText: doc?.activityText ?? null,
+    customStatus: doc?.customStatus ?? null,
+  };
+  // Ancien réglage : statut personnalisé choisi comme type d'activité.
+  if (settings.activityType === ActivityType.Custom) {
+    return { ...settings, activityType: null, activityText: null, customStatus: settings.customStatus ?? settings.activityText };
+  }
+  return settings;
+}
 
 async function getPresenceSettings() {
   cached = toSettings(await BotPresence.findOne({}));
   return cached;
 }
 
-/** Enregistre les réglages (seuls les champs donnés changent) et les renvoie. */
+/**
+ * Enregistre les réglages (seuls les champs donnés changent) et les renvoie : ce sont exactement ceux choisis
+ * qui sont appliqués au bot, sans relire la base.
+ */
 async function savePresenceSettings(changes) {
-  cached = toSettings(await BotPresence.findOneAndUpdate({}, { $set: changes }, { upsert: true, new: true }));
-  return cached;
+  const settings = { ...(await getPresenceSettings()), ...changes };
+  await BotPresence.findOneAndUpdate({}, { $set: settings }, { upsert: true, returnDocument: 'after' });
+  cached = settings;
+  return settings;
 }
 
 /** Statut affiché (« 🟢 En ligne »). */
@@ -68,13 +80,13 @@ function activityLabel({ activityType, activityText }) {
   return prefix ? `${prefix} **${activityText}**` : `**${activityText}**`;
 }
 
-/** Statut et activité appliqués au bot. */
+/** Statut, statut personnalisé et activité appliqués au bot. */
 function applyPresence(client, settings) {
-  const { status, activityType, activityText } = settings;
-  client.user?.setPresence({
-    status,
-    activities: activityType !== null && activityText ? [{ type: activityType, name: activityText }] : [],
-  });
+  const { status, activityType, activityText, customStatus } = settings;
+  const activities = [];
+  if (customStatus) activities.push({ type: ActivityType.Custom, name: 'Custom Status', state: customStatus });
+  if (activityType !== null && activityText) activities.push({ type: activityType, name: activityText });
+  client.user?.setPresence({ status, activities });
 }
 
 /** À chaque (re)connexion à Discord : statut et activité enregistrés (en mémoire si la base est injoignable). */
@@ -88,7 +100,7 @@ async function applySavedPresence(client) {
   applyPresence(client, settings);
 }
 
-/** Panneau « Statut du bot » : statut (liste) et activité (« Modifier l'activité »). */
+/** Panneau « Statut du bot » : statut (liste), statut personnalisé et activité. */
 async function renderBotPresencePanel() {
   const settings = await getPresenceSettings();
   const status = new StringSelectMenuBuilder()
@@ -97,10 +109,17 @@ async function renderBotPresencePanel() {
     .setMaxValues(1)
     .addOptions(STATUS_CHOICES.map((choice) => ({ ...choice, default: choice.value === settings.status })));
   const container = new ContainerBuilder()
-    .addTextDisplayComponents(text('## Statut du bot\nStatut et activité affichés sous le nom du bot.'))
+    .addTextDisplayComponents(text('## Statut du bot\nStatut, statut personnalisé et activité affichés par le bot.'))
     .addSeparatorComponents(separator())
     .addTextDisplayComponents(text('### Statut'))
     .addActionRowComponents(new ActionRowBuilder().addComponents(status))
+    .addSeparatorComponents(separator())
+    .addSectionComponents(
+      section(
+        `### Statut personnalisé\nBulle à côté de l'avatar du bot.\n${settings.customStatus ? `> \`${settings.customStatus}\`` : 'Aucun statut personnalisé.'}`,
+        button('gbot:custom', 'Modifier le statut personnalisé'),
+      ),
+    )
     .addSeparatorComponents(separator())
     .addSectionComponents(
       section(`### Activité\n${activityLabel(settings) ?? 'Aucune activité.'}`, button('gbot:activity', "Modifier l'activité")),
@@ -135,6 +154,28 @@ function buildActivityModal(settings) {
     );
 }
 
+/** « Modifier le statut personnalisé » : texte de la bulle (pré-rempli), vide = retiré. */
+function buildCustomStatusModal(settings) {
+  const input = new TextInputBuilder()
+    .setCustomId(FIELDS.text)
+    .setStyle(TextInputStyle.Short)
+    .setMaxLength(MAX_ACTIVITY_LENGTH)
+    .setRequired(false);
+  if (settings.customStatus) input.setValue(settings.customStatus);
+  return new ModalBuilder()
+    .setCustomId('gbot:customsub')
+    .setTitle('Statut personnalisé du bot')
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel('Texte')
+        .setDescription('Bulle à côté de l\'avatar du bot (ex. : Version 6.21.1). Laisse vide pour la retirer.')
+        .setTextInputComponent(input),
+    );
+}
+
+/** Texte du modal « Modifier le statut personnalisé » (null si vide). */
+const readCustomStatus = (fields) => fields.getTextInputValue(FIELDS.text).replace(/\s+/g, ' ').trim() || null;
+
 /** Réponses du modal « Modifier l'activité » → { values } ou { error }. */
 function readActivityFields(fields) {
   const [type] = fields.getStringSelectValues(FIELDS.type);
@@ -151,8 +192,10 @@ module.exports = {
   applyPresence,
   applySavedPresence,
   buildActivityModal,
+  buildCustomStatusModal,
   getPresenceSettings,
   readActivityFields,
+  readCustomStatus,
   renderBotPresencePanel,
   savePresenceSettings,
   statusLabel,

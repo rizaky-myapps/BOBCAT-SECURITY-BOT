@@ -32,7 +32,7 @@ const GESTION_OPTIONS = [
   {
     value: 'bot',
     label: 'Statut du bot',
-    description: 'Statut (en ligne, inactif, ne pas déranger, invisible) et activité affichés sous le nom du bot',
+    description: 'Statut (en ligne, inactif, ne pas déranger, invisible), statut personnalisé et activité du bot',
     emoji: EMOJI.MENU_GESTION_BOT,
   },
 ];
