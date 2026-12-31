@@ -186,9 +186,16 @@ function getAgentSlots(session) {
 const getDispatchedAgents = (session) =>
   session.dispatch.filter((agent) => agent.userId !== session.creatorId && agent.userId !== session.supervisorId);
 
-/** Seuls le CO-ATM de la session (son créateur) et les membres ayant le rôle Direction peuvent la gérer. */
+/**
+ * Peuvent gérer la session : son CO-ATM (son créateur), son superviseur (au cas où l'agent supervisé n'y arrive
+ * pas) et les membres ayant le rôle Direction.
+ */
 function canManageSession(interaction, session) {
-  return interaction.user.id === session.creatorId || hasRole(interaction.member, config.roles.direction);
+  return (
+    interaction.user.id === session.creatorId ||
+    (Boolean(session.supervisorId) && interaction.user.id === session.supervisorId) ||
+    hasRole(interaction.member, config.roles.direction)
+  );
 }
 
 /**

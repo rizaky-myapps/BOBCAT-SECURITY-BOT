@@ -22,11 +22,11 @@ const EMOJI = require('../emoji');
 /** Message de refus : qui peut gérer cette PDS. */
 const forbiddenMessage = (pds, action) =>
   pds.sessionId
-    ? `${EMOJI.INTERDIT} Seuls le CO-ATM de la session et la direction peuvent ${action} cette PDS.`
+    ? `${EMOJI.INTERDIT} Seuls le CO-ATM de la session, son superviseur et la direction peuvent ${action} cette PDS.`
     : `${EMOJI.INTERDIT} Seuls l'auteur de cette PDS et la direction peuvent ${action} cette PDS.`;
 
 /**
- * Charge la PDS et sa session. PDS d'une session : CO-ATM de la session et direction, tant que la session est
+ * Charge la PDS et sa session. PDS d'une session : CO-ATM de la session, son superviseur et direction, tant que la session est
  * en cours. PDS sans session (« Remplissage unique sans session » de /atms) : son auteur et la direction, pendant 15 min
  * après sa création.
  */

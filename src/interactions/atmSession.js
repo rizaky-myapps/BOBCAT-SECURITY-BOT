@@ -71,12 +71,12 @@ async function handleAvailableButton(interaction, [id]) {
   );
 }
 
-/** Bouton ⚙️ : panneau de gestion, réservé au CO-ATM de la session et à la direction. */
+/** Bouton ⚙️ : panneau de gestion, réservé au CO-ATM de la session, à son superviseur et à la direction. */
 async function handleManageButton(interaction, [id]) {
   const session = await findSession(id);
   if (!session) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Cette session est introuvable.`));
   if (!canManageSession(interaction, session)) {
-    return interaction.reply(ephemeralText(`${EMOJI.INTERDIT} Seuls le CO-ATM de la session et la direction peuvent la gérer.`));
+    return interaction.reply(ephemeralText(`${EMOJI.INTERDIT} Seuls le CO-ATM de la session, son superviseur et la direction peuvent la gérer.`));
   }
   if (CLOSED_STATUSES.includes(session.status)) {
     return interaction.reply(ephemeralText(`${EMOJI.VERROUILLE} Cette session est clôturée.`));

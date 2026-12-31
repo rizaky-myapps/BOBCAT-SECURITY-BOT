@@ -297,9 +297,11 @@ module.exports = {
   formatHours,
   isEmoji,
   parseDuration,
+  placeOption,
   readPlaceFields,
   refreshPanel,
   rememberPanel,
   renderPenMessage,
   renderPlacePanel,
+  sortPlaces,
 };

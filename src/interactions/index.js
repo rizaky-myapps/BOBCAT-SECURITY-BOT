@@ -11,7 +11,7 @@ const {
 } = require('./pds');
 const { handleAvailableButton, handleManageButton } = require('./atmSession');
 const { handleSupervisorAccept, handleSupervisorModal, handleSupervisorRefuse } = require('./supervisor');
-const { handlePatrolModal } = require('./patrouille');
+const patrol = require('./patrouille');
 const gestion = require('./gestion');
 const { ephemeralText } = require('../utils/v2');
 const { logInteraction } = require('../utils/logger');
@@ -44,7 +44,7 @@ const componentHandlers = {
   // Message public de la session
   'atm:dispo': handleAvailableButton,
   'atm:manage': handleManageButton,
-  // Panneau ⚙️ (CO-ATM de la session et direction)
+  // Panneau ⚙️ (CO-ATM de la session, son superviseur et direction)
   'atm:pcancel': panel.handleCancelButton,
   'atm:pcancelok': panel.handleCancelConfirm,
   'atm:pcancelsub': panel.handleCancelModal,
@@ -87,7 +87,18 @@ const componentHandlers = {
   'sup:accept': handleSupervisorAccept,
   'sup:refuse': handleSupervisorRefuse,
   // /patrouille
-  'patrouille:sub': handlePatrolModal,
+  'patrouille:sub': patrol.handlePatrolModal,
+  // Message de la patrouille (salon PDS patrouille)
+  'patrouille:add': patrol.handleAddPlaceButton,
+  'patrouille:addsub': patrol.handleAddPlaceModal,
+  'patrouille:edit': patrol.handleEditPlaceButton,
+  'patrouille:editsub': patrol.handleEditPlaceModal,
+  'patrouille:leave': patrol.handleLeavePlaceButton,
+  'patrouille:leavesub': patrol.handleLeavePlaceModal,
+  'patrouille:cancel': patrol.handleCancelButton,
+  'patrouille:cancelyes': patrol.handleCancelConfirm,
+  'patrouille:cancelno': patrol.handleCancelAbort,
+  'patrouille:end': patrol.handleEndButton,
   // /gestion
   'ges:lieux': gestion.handleMenuPlaces,
   'ges:vehicules': gestion.handleMenuVehicles,

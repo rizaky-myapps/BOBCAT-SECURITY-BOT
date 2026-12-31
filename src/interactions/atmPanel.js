@@ -75,7 +75,7 @@ async function loadManageable(interaction, id, status) {
   const session = await findSession(id);
   let error = null;
   if (!session) error = `${EMOJI.ERREUR} Cette session est introuvable.`;
-  else if (!canManageSession(interaction, session)) error = `${EMOJI.INTERDIT} Seuls le CO-ATM de la session et la direction peuvent la gérer.`;
+  else if (!canManageSession(interaction, session)) error = `${EMOJI.INTERDIT} Seuls le CO-ATM de la session, son superviseur et la direction peuvent la gérer.`;
   else if (status && session.status !== status) error = STATUS_ERRORS[status];
 
   if (!error) return session;

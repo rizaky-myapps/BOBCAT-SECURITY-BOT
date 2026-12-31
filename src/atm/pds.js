@@ -63,7 +63,7 @@ function buildMemberLabels(guild, userIds, chiefId) {
 }
 
 /**
- * Peut-on modifier / supprimer cette PDS ? PDS d'une session : CO-ATM de la session et Direction ;
+ * Peut-on modifier / supprimer cette PDS ? PDS d'une session : CO-ATM de la session, son superviseur et Direction ;
  * PDS sans session : son auteur et la Direction.
  */
 function canManagePds(interaction, pds, session) {

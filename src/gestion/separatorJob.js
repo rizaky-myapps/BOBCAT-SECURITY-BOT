@@ -30,38 +30,47 @@ function getNextSendTime(from = Date.now()) {
 const messageUrl = (guildId, channelId, messageId) => `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
 
 /**
- * Envoie le texte des séparateurs dans chaque salon de la liste. Si le dernier message du salon est déjà
- * le dernier séparateur envoyé par le bot, rien n'est reposté.
+ * Envoie le texte des séparateurs dans chaque salon de la liste (d'un seul serveur si `guildId` est donné).
+ * Si le dernier message du salon est déjà le dernier séparateur envoyé par le bot, rien n'est reposté.
+ * @returns {Promise<{ channelId: string, status: 'sent'|'already'|'no_text'|'missing'|'error', url?: string, error?: string }[]>}
+ *   Rapport par salon : envoyé, déjà présent, pas de texte choisi, salon introuvable / inaccessible, erreur.
  */
-async function sendSeparators(client) {
-  const entries = await SeparatorChannel.find({});
+async function sendSeparators(client, { guildId = null } = {}) {
+  const entries = await SeparatorChannel.find(guildId ? { guildId } : {});
   const texts = new Map();
+  const report = [];
   for (const entry of entries) {
     if (!texts.has(entry.guildId)) texts.set(entry.guildId, (await SeparatorText.findOne({ guildId: entry.guildId }))?.text ?? '');
     const text = texts.get(entry.guildId);
     if (!text) {
       logAction('Séparateurs', `Aucun texte choisi pour le serveur ${entry.guildId} : rien n'est envoyé dans ${entry.channelId}`);
+      report.push({ channelId: entry.channelId, status: 'no_text' });
       continue;
     }
     try {
       const channel = await client.channels.fetch(entry.channelId).catch(() => null);
       if (!channel?.isTextBased?.() || !channel.isSendable?.()) {
         console.warn(`[Séparateurs] Salon ${entry.channelId} introuvable ou inaccessible au bot.`);
+        report.push({ channelId: entry.channelId, status: 'missing' });
         continue;
       }
       const [last] = [...(await channel.messages.fetch({ limit: 1 })).values()];
       if (last && entry.lastMessageId && last.id === entry.lastMessageId) {
         logAction('Séparateurs', `#${channel.name} : le dernier message est déjà le séparateur, rien n'est reposté`);
+        report.push({ channelId: entry.channelId, status: 'already', url: messageUrl(entry.guildId, entry.channelId, last.id) });
         continue;
       }
       // Texte seul (contenu du message, sans composant) ; les mentions éventuelles ne notifient personne.
       const message = await channel.send({ content: text, allowedMentions: { parse: [] } });
       await SeparatorChannel.updateOne({ _id: entry._id }, { $set: { lastMessageId: message.id, lastSentAt: new Date() } });
       logAction('Séparateurs', `Séparateur envoyé dans #${channel.name} : ${message.url}`);
+      report.push({ channelId: entry.channelId, status: 'sent', url: message.url });
     } catch (error) {
       console.error(`[Séparateurs] Envoi impossible dans ${entry.channelId} :`, error);
+      report.push({ channelId: entry.channelId, status: 'error', error: error.message });
     }
   }
+  return report;
 }
 
 /** Programme l'envoi des séparateurs tous les dimanches à 23:59:59. */

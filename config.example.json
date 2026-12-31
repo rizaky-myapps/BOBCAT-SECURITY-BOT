@@ -4,6 +4,7 @@
     "Supprimer la PDS": true,
     "patrouille": true,
     "gestion": true,
+    "test-separateurs": true,
     "experience-atm": true
   }
 }

@@ -24,7 +24,7 @@ module.exports = {
 
   /**
    * Demande confirmation avant de supprimer la PDS (base de données, photo Cloudinary et message).
-   * Réservé au CO-ATM de la session et à la direction.
+   * Réservé au CO-ATM de la session, à son superviseur et à la direction.
    * @param {import('discord.js').MessageContextMenuCommandInteraction} interaction
    */
   async execute(interaction) {
@@ -36,7 +36,7 @@ module.exports = {
       return interaction.reply(
         ephemeralText(
           pds.sessionId
-            ? `${EMOJI.INTERDIT} Seuls le CO-ATM de la session et la direction peuvent supprimer cette PDS.`
+            ? `${EMOJI.INTERDIT} Seuls le CO-ATM de la session, son superviseur et la direction peuvent supprimer cette PDS.`
             : `${EMOJI.INTERDIT} Seuls l'auteur de cette PDS et la direction peuvent supprimer cette PDS.`,
         ),
       );
