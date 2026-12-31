@@ -293,18 +293,30 @@ async function getCoAtmRole(interaction) {
   return role ?? null;
 }
 
+/** « Ajouter un superviseur » : seuls les membres ayant le rôle CO ATM sont proposés. */
 async function handleSupervisorAddButton(interaction) {
   const role = await getCoAtmRole(interaction);
   if (!role) return;
-  return interaction.showModal(supervisors.buildAddSupervisorModal(role.name));
+  const candidates = await supervisors.getSupervisorCandidates(interaction.guild, role);
+  if (!candidates.length) {
+    const hasMembers = role.members.some((member) => !member.user.bot);
+    return interaction.reply(
+      ephemeralText(
+        hasMembers
+          ? `${EMOJI.INFO} Tous les membres ayant le rôle « ${role.name} » sont déjà superviseurs.`
+          : `${EMOJI.ERREUR} Aucun membre n'a le rôle « ${role.name} ».`,
+      ),
+    );
+  }
+  return interaction.showModal(supervisors.buildAddSupervisorModal(candidates, role.name));
 }
 
-/** Membres choisis : ajoutés s'ils ont le rôle CO ATM ; les autres sont signalés sous le panneau. */
+/** Membres choisis : ajoutés s'ils ont toujours le rôle CO ATM ; les autres sont signalés sous le panneau. */
 async function handleSupervisorAddModal(interaction) {
   const role = await getCoAtmRole(interaction);
   if (!role) return;
   const { guild, guildId } = interaction;
-  const ids = interaction.fields.fields.get(supervisors.USERS_FIELD)?.values ?? [];
+  const ids = supervisors.getAddSelection(interaction);
   const members = await Promise.all(ids.map(async (userId) => guild.members.cache.get(userId) ?? guild.members.fetch?.(userId).catch(() => null)));
   const added = members.filter((member) => member && !member.user.bot && member.roles.cache.has(role.id));
   const refused = ids.filter((userId) => !added.some((member) => member.id === userId));
