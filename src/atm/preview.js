@@ -102,7 +102,7 @@ function renderPreview(draft, guild, { picker } = {}) {
         'ping',
         ping ? ButtonStyle.Success : ButtonStyle.Danger,
         ping ? EMOJI.BOUTON_PING_OUI : EMOJI.BOUTON_PING_NON,
-        `Ping les agents : ${ping ? 'Oui' : 'Non'}`,
+        `Ping des agents : ${ping ? 'Oui' : 'Non'}`,
       ).setDisabled(isManualFull(draft)),
       button('send', ButtonStyle.Primary, EMOJI.BOUTON_POSTER, 'Poster la session').setDisabled(!isDraftComplete(draft, guild)),
     ),
@@ -120,7 +120,7 @@ function renderPreview(draft, guild, { picker } = {}) {
 /** Confirmation avant de poster une session qui commence dans moins de 10 minutes. */
 function renderSendConfirm(draft) {
   const id = draft._id.toString();
-  return textMessage(`Tu es sûr que tu veux faire une session <t:${toUnix(draft.scheduledAt)}:R> ?`, {
+  return textMessage(`Es-tu sûr de vouloir faire une session <t:${toUnix(draft.scheduledAt)}:R> ?`, {
     buttons: [
       new ButtonBuilder().setCustomId(`atm:sendok:${id}`).setStyle(ButtonStyle.Success).setLabel("Oui, j'en suis sûr !"),
       new ButtonBuilder().setCustomId(`atm:date:${id}`).setStyle(ButtonStyle.Secondary).setLabel("Non, changer la date et l'heure"),

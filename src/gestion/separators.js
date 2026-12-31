@@ -13,7 +13,8 @@ const SeparatorChannel = require('../models/SeparatorChannel');
 const SeparatorText = require('../models/SeparatorText');
 const { messageUrl } = require('./separatorJob');
 const { separator } = require('../utils/v2');
-const { MAX_OPTIONS, button, buildDeleteModal, collator, panelMessage, section, text, truncate } = require('./ui');
+const { MAX_OPTIONS, button, buildDeleteModal, collator, section, text, truncate } = require('./ui');
+const { gestionMessage } = require('./menu');
 
 const CHANNELS_FIELD = 'salons';
 const TEXT_FIELD = 'texte';
@@ -69,7 +70,7 @@ async function renderSeparatorPanel(guild) {
     .addActionRowComponents(
       new ActionRowBuilder().addComponents(button('sep:del', 'Retirer un salon', ButtonStyle.Danger).setDisabled(!channels.length)),
     );
-  return panelMessage(container);
+  return gestionMessage('sep', container);
 }
 
 /** « Choisir le texte » : texte envoyé chaque dimanche (pré-rempli avec le texte actuel). */

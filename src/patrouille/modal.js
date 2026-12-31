@@ -63,4 +63,38 @@ async function getUsedPatrolNames(guildId) {
   return (await Patrol.find({ guildId, status: 'in_progress' })).map((patrol) => patrol.name);
 }
 
-module.exports = { MAX_PATROL_AGENTS, PATROL_NAMES, NAME_FIELD, buildPatrolModal, getUsedPatrolNames };
+/**
+ * Patrouille en cours de chaque membre (celui qui l'a lancée et ses agents) : un agent ne peut être que sur
+ * une patrouille ouverte à la fois.
+ * @param {string} guildId
+ * @param {string|null} [exceptId] Patrouille à ignorer.
+ * @returns {Promise<Map<string, object>>} Identifiant du membre → patrouille.
+ */
+async function getOpenPatrolsByMember(guildId, exceptId = null) {
+  const Patrol = require('../models/Patrol');
+  const byMember = new Map();
+  for (const patrol of await Patrol.find({ guildId, status: 'in_progress' })) {
+    if (exceptId && String(patrol._id) === String(exceptId)) continue;
+    for (const userId of [patrol.creatorId, ...patrol.agents]) if (!byMember.has(userId)) byMember.set(userId, patrol);
+  }
+  return byMember;
+}
+
+/**
+ * Message si des agents sont déjà sur une autre patrouille ouverte (sinon null).
+ * @param {Map<string, object>} byMember Résultat de getOpenPatrolsByMember.
+ * @param {string[]} userIds
+ */
+function busyAgentsMessage(byMember, userIds) {
+  const busy = userIds.filter((userId) => byMember.has(userId));
+  if (!busy.length) return null;
+  if (busy.length === 1) {
+    return `<@${busy[0]}> a déjà une patrouille ouverte (**${byMember.get(busy[0]).name}**) : cet agent doit la quitter avant de pouvoir être ajouté à une nouvelle patrouille.`;
+  }
+  return [
+    'Ces agents ont déjà une patrouille ouverte : ils doivent la quitter avant de pouvoir être ajoutés à une nouvelle patrouille.',
+    ...busy.map((userId) => `> - <@${userId}> : **${byMember.get(userId).name}**`),
+  ].join('\n');
+}
+
+module.exports = { MAX_PATROL_AGENTS, PATROL_NAMES, NAME_FIELD, buildPatrolModal, busyAgentsMessage, getOpenPatrolsByMember, getUsedPatrolNames };

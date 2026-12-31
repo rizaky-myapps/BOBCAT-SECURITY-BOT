@@ -28,7 +28,7 @@ const v2 = (container) => ({
 /** Choix du message de /atms. */
 const MENU_CHOICES = [
   { label: 'Poster une session ATM', value: 'session', description: 'Sélectionne cette option si tu souhaites programmer une session ATM' },
-  { label: 'Remplir un ATM uniquement', value: 'pds', description: 'Sélectionne cette option uniquement si tu remplis 1 seul ATM' },
+  { label: 'Remplir un ATM uniquement', value: 'pds', description: 'Sélectionne cette option uniquement si tu remplis un seul ATM' },
 ];
 
 /** Message de /atms : poster une session ATM ou remplir un ATM uniquement (remplissage unique sans session). */

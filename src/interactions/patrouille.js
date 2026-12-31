@@ -15,7 +15,14 @@ const { hasRole } = require('../atm/service');
 const { isEmoji, sortPlaces } = require('../gestion/places');
 const { AGENT_LIST_IDS } = require('../patrouille/agents');
 const { currentVisit, fetchPatrolChannel, renderPatrolMessage } = require('../patrouille/message');
-const { MAX_PATROL_AGENTS, NAME_FIELD, PATROL_NAMES, getUsedPatrolNames } = require('../patrouille/modal');
+const {
+  MAX_PATROL_AGENTS,
+  NAME_FIELD,
+  PATROL_NAMES,
+  busyAgentsMessage,
+  getOpenPatrolsByMember,
+  getUsedPatrolNames,
+} = require('../patrouille/modal');
 const {
   ARRIVAL_FIELD,
   DEPARTURE_FIELD,
@@ -60,6 +67,16 @@ async function handlePatrolModal(interaction) {
       ephemeralText(`${EMOJI.ERREUR} ${MAX_PATROL_AGENTS} agents maximum par patrouille (4 avec toi) : tu en as sélectionné ${agents.length}.`),
     );
   }
+  // Un agent ne peut être que sur une patrouille ouverte à la fois.
+  const byMember = await getOpenPatrolsByMember(interaction.guildId);
+  const own = byMember.get(interaction.user.id);
+  if (own) {
+    return interaction.reply(
+      ephemeralText(`${EMOJI.ERREUR} Tu as déjà une patrouille ouverte (**${own.name}**) : tu ne peux pas en ouvrir une deuxième.`),
+    );
+  }
+  const busy = busyAgentsMessage(byMember, agents);
+  if (busy) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} ${busy}\nLa patrouille n'a pas été lancée.`));
 
   // La patrouille attend son tour dans la file des actions (priorité 2) : réponse différée.
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -153,8 +170,7 @@ const isMember = (patrol, userId) => patrol.creatorId === userId || patrol.agent
 
 /** Autre patrouille en cours dont le membre fait partie, ou null. */
 async function findOwnOpenPatrol(patrol, userId) {
-  const open = await Patrol.find({ guildId: patrol.guildId, status: 'in_progress' });
-  return open.find((other) => String(other._id) !== String(patrol._id) && isMember(other, userId)) ?? null;
+  return (await getOpenPatrolsByMember(patrol.guildId, patrol._id)).get(userId) ?? null;
 }
 
 /**
@@ -221,7 +237,7 @@ const NO_PLACE = `${EMOJI.ERREUR} La patrouille n'est sur aucun lieu.`;
 /** Lieux de patrouille du serveur, triés par nom. */
 async function fetchPlaces(interaction) {
   const places = sortPlaces(await PatrolPlace.find({ guildId: interaction.guildId }));
-  if (!places.length) await reply(interaction, `${EMOJI.ERREUR} Aucun lieu de patrouille : ajoute-les dans /gestion → Lieux de patrouille.`);
+  if (!places.length) await reply(interaction, `${EMOJI.ERREUR} Aucun lieu de patrouille : ajoute-les dans /gestion → Lieu de patrouille.`);
   return places;
 }
 
@@ -584,6 +600,9 @@ async function reopenPatrol(interaction, id) {
   if ((await getUsedPatrolNames(interaction.guildId)).includes(patrol.name)) {
     return reply(interaction, `${EMOJI.ERREUR} Le nom **${patrol.name}** est utilisé par une autre patrouille en cours : impossible de réouvrir celle-ci.`);
   }
+  // Un agent ne peut être que sur une patrouille ouverte à la fois.
+  const busy = busyAgentsMessage(await getOpenPatrolsByMember(interaction.guildId, patrol._id), [patrol.creatorId, ...patrol.agents]);
+  if (busy) return reply(interaction, `${EMOJI.ERREUR} ${busy}\nLa patrouille **${patrol.name}** n'a pas été réouverte.`);
   patrol.status = 'in_progress';
   patrol.endedAt = null;
   return savePatrol(interaction, patrol, {

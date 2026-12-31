@@ -6,8 +6,9 @@ const SeparatorText = require('../models/SeparatorText');
 const vehicles = require('../gestion/vehicles');
 const places = require('../gestion/places');
 const separators = require('../gestion/separators');
-const { openSupervisorModal } = require('../gestion/supervisors');
-const { buildGestionMenu } = require('../gestion/menu');
+const Supervisor = require('../models/Supervisor');
+const supervisors = require('../gestion/supervisors');
+const { config } = require('../config');
 const { ephemeralPanel, getDeleteSelection, normalizeSpaces } = require('../gestion/ui');
 const { ephemeralText } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
@@ -22,21 +23,16 @@ const isDuplicate = (error) => error?.code === 11000;
 
 const PANELS = {
   lieux: (interaction) => places.renderPlacePanel(interaction.guildId),
+  sup: (interaction) => supervisors.renderSupervisorPanel(interaction.guild),
   vehicules: (interaction) => vehicles.renderVehiclePanel(interaction.guildId),
   sep: (interaction) => separators.renderSeparatorPanel(interaction.guild),
 };
 
-/**
- * Choix dans le menu de gestion : le menu est remis à zéro (pour pouvoir rechoisir la même partie), puis le
- * panneau s'ouvre en dessous. Superviseurs : modal directement (remis à zéro à son envoi).
- */
+/** Choix dans le menu de gestion : la partie s'ouvre sous le menu, dans le même message (et sort de la liste). */
 async function handleGestionMenu(interaction) {
-  const [choice] = interaction.values;
-  if (choice === 'sup') return openSupervisorModal(interaction);
-  const render = PANELS[choice];
+  const render = PANELS[interaction.values[0]];
   if (!render) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Choix inconnu.`));
-  await interaction.update(buildGestionMenu());
-  return interaction.followUp(ephemeralPanel(await render(interaction)));
+  return interaction.update(await render(interaction));
 }
 
 /* ------------------------------------------------------------------ */
@@ -279,7 +275,79 @@ async function handleSeparatorTextModal(interaction) {
   return updateSeparatorPanel(interaction);
 }
 
+/* ------------------------------------------------------------------ */
+/* Superviseurs ATM                                                    */
+/* ------------------------------------------------------------------ */
+
+const updateSupervisorPanel = async (interaction) => interaction.update(await supervisors.renderSupervisorPanel(interaction.guild));
+
+/** Rôle CO ATM (obligatoire pour être superviseur), ou null après avoir répondu à l'utilisateur. */
+async function getCoAtmRole(interaction) {
+  const roleId = config.roles.coAtm;
+  if (!roleId) {
+    await interaction.reply(ephemeralText(`${EMOJI.ERREUR} Le rôle CO ATM n'est pas configuré (\`BOBCAT_CO_ATM_ROLE_ID\` dans le .env).`));
+    return null;
+  }
+  const role = interaction.guild.roles.cache.get(roleId);
+  if (!role) await interaction.reply(ephemeralText(`${EMOJI.ERREUR} Le rôle CO ATM configuré est introuvable sur ce serveur.`));
+  return role ?? null;
+}
+
+async function handleSupervisorAddButton(interaction) {
+  const role = await getCoAtmRole(interaction);
+  if (!role) return;
+  return interaction.showModal(supervisors.buildAddSupervisorModal(role.name));
+}
+
+/** Membres choisis : ajoutés s'ils ont le rôle CO ATM ; les autres sont signalés sous le panneau. */
+async function handleSupervisorAddModal(interaction) {
+  const role = await getCoAtmRole(interaction);
+  if (!role) return;
+  const { guild, guildId } = interaction;
+  const ids = interaction.fields.fields.get(supervisors.USERS_FIELD)?.values ?? [];
+  const members = await Promise.all(ids.map(async (userId) => guild.members.cache.get(userId) ?? guild.members.fetch?.(userId).catch(() => null)));
+  const added = members.filter((member) => member && !member.user.bot && member.roles.cache.has(role.id));
+  const refused = ids.filter((userId) => !added.some((member) => member.id === userId));
+  if (added.length) {
+    await Supervisor.bulkWrite(
+      added.map((member) => ({
+        updateOne: {
+          filter: { guildId, userId: member.id },
+          update: { $set: { name: member.displayName, roleLostAt: null } },
+          upsert: true,
+        },
+      })),
+    );
+    logAction('BDD', `Ajout dans Superviseur-List : ${added.map((m) => `${m.displayName} (${m.id})`).join(', ')} par ${who(interaction)}`);
+  }
+  await updateSupervisorPanel(interaction);
+  if (refused.length) {
+    return interaction.followUp(
+      ephemeralText(`${EMOJI.ERREUR} Pas ajouté(s), faute du rôle « ${role.name} » : ${refused.map((userId) => `<@${userId}>`).join(', ')}.`),
+    );
+  }
+}
+
+async function handleSupervisorDeleteButton(interaction) {
+  const list = await supervisors.getSupervisors(interaction.guild);
+  if (!list.length) return updateSupervisorPanel(interaction);
+  return interaction.showModal(supervisors.buildDeleteSupervisorModal(list));
+}
+
+async function handleSupervisorDeleteModal(interaction) {
+  const ids = getDeleteSelection(interaction);
+  if (ids.length) {
+    const { deletedCount } = await Supervisor.deleteMany({ guildId: interaction.guildId, userId: { $in: ids } });
+    if (deletedCount) logAction('BDD', `Suppression dans Superviseur-List : ${ids.join(', ')} par ${who(interaction)}`);
+  }
+  return updateSupervisorPanel(interaction);
+}
+
 module.exports = {
+  handleSupervisorAddButton,
+  handleSupervisorAddModal,
+  handleSupervisorDeleteButton,
+  handleSupervisorDeleteModal,
   handleGestionMenu,
   handleVehiclePage,
   handleVehicleAddButton,

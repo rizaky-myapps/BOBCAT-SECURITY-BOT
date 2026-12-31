@@ -1,4 +1,5 @@
-const { ActionRowBuilder, ContainerBuilder, StringSelectMenuBuilder } = require('discord.js');
+const { ActionRowBuilder, ContainerBuilder, MessageFlags, StringSelectMenuBuilder } = require('discord.js');
+const { separator } = require('../utils/v2');
 const { ephemeralPanel, panelMessage, text } = require('./ui');
 const EMOJI = require('../emoji');
 
@@ -7,39 +8,54 @@ const GESTION_OPTIONS = [
   {
     value: 'lieux',
     label: 'Lieu de patrouille',
-    description: "Gérer les entreprise, le temps max par passage, le nombres d'heures max par semaine, ...",
+    description: "Gérer les entreprises, le temps max par passage, le nombre d'heures max par semaine, etc.",
     emoji: EMOJI.MENU_GESTION_LIEUX,
   },
   {
     value: 'sup',
     label: 'Liste des superviseurs',
-    description: 'Ajouter / Supprimer un ou plusieurs superviseur ATM',
+    description: 'Ajouter / Supprimer un ou plusieurs superviseurs ATM',
     emoji: EMOJI.MENU_GESTION_SUPERVISEURS,
   },
   {
     value: 'vehicules',
     label: 'Liste des véhicules',
-    description: "Véhicules de l'entreprise avec le nombres de km du prochain entretien et disponibilité pour les ATM",
+    description: "Véhicules de l'entreprise avec le nombre de km du prochain entretien et disponibilité pour les ATM",
     emoji: EMOJI.MENU_GESTION_VEHICULES,
   },
   {
     value: 'sep',
     label: 'Séparateur de semaine',
-    description: 'Ajouter / Supprimer des séparateur de semaine dans 1 ou plusieurs salons',
+    description: 'Ajouter / Supprimer des séparateurs de semaine dans un ou plusieurs salons',
     emoji: EMOJI.MENU_GESTION_SEPARATEURS,
   },
 ];
 
-/** Menu de gestion (remis à zéro après chaque choix, pour pouvoir rechoisir la même partie). */
-function buildGestionMenu() {
-  const select = new StringSelectMenuBuilder().setCustomId('ges:menu').setMinValues(1).setMaxValues(1).addOptions(GESTION_OPTIONS);
-  const container = new ContainerBuilder()
-    .addTextDisplayComponents(text('# MENU DE GESTION\n- Que souhaitez vous gerer ?'))
+/** Container du menu de gestion, sans la partie ouverte (`open`) dans la liste. */
+function menuContainer(open = null) {
+  const select = new StringSelectMenuBuilder()
+    .setCustomId('ges:menu')
+    .setMinValues(1)
+    .setMaxValues(1)
+    .addOptions(GESTION_OPTIONS.filter((option) => option.value !== open));
+  return new ContainerBuilder()
+    .addTextDisplayComponents(text('# MENU DE GESTION\n- Que souhaitez-vous gérer ?'))
     .addActionRowComponents(new ActionRowBuilder().addComponents(select));
-  return panelMessage(container);
 }
 
 /** Réponse à /gestion (visible uniquement par soi). */
-const renderGestionMenu = () => ephemeralPanel(buildGestionMenu());
+const renderGestionMenu = () => ephemeralPanel(panelMessage(menuContainer()));
 
-module.exports = { GESTION_OPTIONS, buildGestionMenu, renderGestionMenu };
+/**
+ * Message /gestion avec une partie ouverte : le menu (sans cette partie dans la liste), puis le container de la
+ * partie en dessous, dans le même message.
+ * @param {'lieux'|'sup'|'vehicules'|'sep'} open
+ * @param {import('discord.js').ContainerBuilder} container
+ */
+const gestionMessage = (open, container) => ({
+  flags: MessageFlags.IsComponentsV2,
+  components: [separator(), menuContainer(open), separator(), container, separator()],
+  allowedMentions: { parse: [] },
+});
+
+module.exports = { GESTION_OPTIONS, gestionMessage, renderGestionMenu };

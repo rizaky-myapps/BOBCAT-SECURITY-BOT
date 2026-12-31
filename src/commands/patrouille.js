@@ -1,7 +1,7 @@
 const { InteractionContextType, SlashCommandBuilder } = require('discord.js');
 const { config } = require('../config');
 const { getAgentLists } = require('../patrouille/agents');
-const { PATROL_NAMES, buildPatrolModal, getUsedPatrolNames } = require('../patrouille/modal');
+const { PATROL_NAMES, buildPatrolModal, getOpenPatrolsByMember, getUsedPatrolNames } = require('../patrouille/modal');
 const { ephemeralText } = require('../utils/v2');
 const EMOJI = require('../emoji');
 
@@ -19,6 +19,12 @@ module.exports = {
     if (!config.roles.employees) {
       return interaction.reply(
         ephemeralText(`${EMOJI.ERREUR} Le rôle employés n'est pas configuré (\`BOBCAT_EMPLOYEES_ROLE_ID\` dans le .env).`),
+      );
+    }
+    const own = (await getOpenPatrolsByMember(interaction.guildId)).get(interaction.user.id);
+    if (own) {
+      return interaction.reply(
+        ephemeralText(`${EMOJI.ERREUR} Tu as déjà une patrouille ouverte (**${own.name}**) : tu ne peux pas en ouvrir une deuxième.`),
       );
     }
     const used = await getUsedPatrolNames(interaction.guildId);

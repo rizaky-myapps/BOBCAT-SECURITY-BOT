@@ -252,7 +252,7 @@ async function handleDriverButton(interaction, [id]) {
   const session = await loadManageable(interaction, id, 'pending');
   if (!session) return;
   if (!session.pendingDispatch.length) {
-    return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Sélectionne d’abord les agents avec « Dispatching ».`));
+    return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Sélectionne d’abord les agents avec « Gestion du dispatch ».`));
   }
 
   const toOption = (userId) => ({ label: agentLabel(interaction.guild, userId), value: userId });
@@ -273,7 +273,7 @@ async function handleDriverModal(interaction, [id]) {
     : null;
 
   let error = null;
-  if (!pending.length || !pending.includes(driverId)) error = `${EMOJI.ERREUR} Dispatching expiré : recommence avec « Dispatching ».`;
+  if (!pending.length || !pending.includes(driverId)) error = `${EMOJI.ERREUR} Dispatching expiré : recommence avec « Gestion du dispatch ».`;
   else if (needsBiker(session)) {
     if (!motoId || !pending.includes(motoId) || !isBiker(interaction.guild.members.cache.get(motoId))) {
       error = `${EMOJI.ERREUR} Sélectionne un U2R.`;
@@ -689,7 +689,7 @@ async function handlePdsModal(interaction, [id]) {
     // Numéro de l'ATM sur la session (le numéro du jour reste affiché sur la PDS elle-même).
     const onSession = await PdsAtm.countDocuments({ sessionId: session._id });
     return interaction.editReply(
-      await renderSessionPanel(session, `PDS n°${String(onSession).padStart(2, '0')} posté : ${message.url}`),
+      await renderSessionPanel(session, `PDS n°${String(onSession).padStart(2, '0')} postée : ${message.url}`),
     );
   } catch (error) {
     console.error('[PDS] Création impossible :', error);

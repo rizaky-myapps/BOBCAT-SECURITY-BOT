@@ -65,7 +65,7 @@ async function handleAvailableButton(interaction, [id]) {
   await interaction.followUp(
     ephemeralText(
       joined
-        ? `${EMOJI.SUCCES} Tu es maintenant dans la liste des agents disponibles. Reclique sur le bouton pour te retirer.`
+        ? `${EMOJI.SUCCES} Tu es maintenant dans la liste des agents disponibles. Clique à nouveau sur le bouton pour te retirer.`
         : `${EMOJI.RETOUR} Tu as été retiré de la liste des agents disponibles.`,
     ),
   );

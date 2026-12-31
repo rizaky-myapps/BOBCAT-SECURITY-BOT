@@ -75,7 +75,7 @@ const MAX_MALLETTES = 5;
  */
 const AGENT_ROLES = [
   { value: 'chef', key: 'CO_ATM', emoji: EMOJI.CO_ATM, label: "Chef d'opération de la mission" },
-  { value: 'co_atm', key: 'SUPERVISEUR', emoji: EMOJI.SUPERVISEUR, label: 'CO ATM (en cas du supervision)' },
+  { value: 'co_atm', key: 'SUPERVISEUR', emoji: EMOJI.SUPERVISEUR, label: 'CO ATM (en cas de supervision)' },
   { value: 'pompe', key: 'FUSIL_A_POMPE', emoji: EMOJI.FUSIL_A_POMPE, label: 'Fusil à pompe' },
   { value: 'conducteur', key: 'CONDUCTEUR', emoji: EMOJI.CONDUCTEUR, label: 'Conducteur' },
   { value: 'moto', key: 'U2R', emoji: EMOJI.U2R, label: 'U2R' },

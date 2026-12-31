@@ -152,7 +152,7 @@ function buildAgentModal({ customId, title, agentsLabel, agents, reason = false,
           new TextInputBuilder()
             .setCustomId(AGENT_FIELDS.reason)
             .setStyle(TextInputStyle.Short)
-            .setPlaceholder('Ex : plus disponible')
+            .setPlaceholder('Ex. : plus disponible')
             .setMaxLength(200)
             .setRequired(true),
         ),

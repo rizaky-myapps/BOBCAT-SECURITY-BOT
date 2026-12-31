@@ -10,7 +10,7 @@ const {
   handleStandalonePdsModal,
 } = require('./pds');
 const { handleAvailableButton, handleManageButton } = require('./atmSession');
-const { handleSupervisorAccept, handleSupervisorModal, handleSupervisorRefuse } = require('./supervisor');
+const { handleSupervisorAccept, handleSupervisorRefuse } = require('./supervisor');
 const patrol = require('./patrouille');
 const gestion = require('./gestion');
 const { ephemeralText } = require('../utils/v2');
@@ -81,8 +81,6 @@ const componentHandlers = {
   'pdsatm:sub': handleStandalonePdsModal,
   // /experience-atm (temporaire)
   'exp:save': require('../commands/experienceAtm').handleExperienceModal,
-  // /gestion → Superviseur ATM
-  'sup:save': handleSupervisorModal,
   // Demande de supervision (salon CO-ATM)
   'sup:accept': handleSupervisorAccept,
   'sup:refuse': handleSupervisorRefuse,
@@ -111,6 +109,10 @@ const componentHandlers = {
   'patrouille:details': patrol.handleDetailsButton,
   // /gestion
   'ges:menu': gestion.handleGestionMenu,
+  'gsup:add': gestion.handleSupervisorAddButton,
+  'gsup:addsub': gestion.handleSupervisorAddModal,
+  'gsup:del': gestion.handleSupervisorDeleteButton,
+  'gsup:delsub': gestion.handleSupervisorDeleteModal,
   'veh:page': gestion.handleVehiclePage,
   'veh:add': gestion.handleVehicleAddButton,
   'veh:addsub': gestion.handleVehicleAddModal,

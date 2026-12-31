@@ -13,6 +13,7 @@ const {
 const PatrolPlace = require('../models/PatrolPlace');
 const EMOJI = require('../emoji');
 const { MAX_OPTIONS, button, buildDeleteModal, collator, panelMessage, section, text, textField, truncate } = require('./ui');
+const { gestionMessage } = require('./menu');
 
 const MAX_NAME_LENGTH = 100;
 const MAX_EMOJI_LENGTH = 64;
@@ -37,8 +38,8 @@ const CATEGORIES = [...WHEN_CHOICES, NO_CATEGORY];
 
 /** « Temps max par passage ? » (minutes, facultatif) */
 const VISIT_CHOICES = [
-  { value: '15', label: '15min max' },
-  { value: '30', label: '30min max' },
+  { value: '15', label: '15 min max' },
+  { value: '30', label: '30 min max' },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -88,12 +89,12 @@ function placeText(place) {
   const max = place.weeklyMaxMinutes;
   let time;
   if (max === null || max === undefined) time = `Temps effectué : ${formatHours(done)}`;
-  else if (max === 0) time = `Temps effectué : ${formatHours(done)} (Le temps est réglé sur 0 soit infini)`;
-  else time = `Temps effectué : ${formatHours(done)}/${formatHours(max)} (${Math.round((done / max) * 100)}% reste ${formatHours(Math.max(0, max - done))})`;
+  else if (max === 0) time = `Temps effectué : ${formatHours(done)} (temps réglé sur 0, soit infini)`;
+  else time = `Temps effectué : ${formatHours(done)}/${formatHours(max)} (${Math.round((done / max) * 100)} %, reste ${formatHours(Math.max(0, max - done))})`;
   return [
     `> - ${place.emoji ? `${place.emoji} ` : ''}**${place.name}**`,
     `>   - ${time}`,
-    `>   - ${place.visitMaxMinutes ? `${place.visitMaxMinutes}min max par passage` : '*Pas de temps limite*'}`,
+    `>   - ${place.visitMaxMinutes ? `${place.visitMaxMinutes} min max par passage` : '*Pas de temps limite*'}`,
   ].join('\n');
 }
 
@@ -139,7 +140,7 @@ async function renderPlacePanel(guildId) {
       .addSeparatorComponents(spacer())
       .addSectionComponents(section(`### ${categoryTitle(category)} :\n${blocks.join('\n> \n')}`, penButton(category)));
   }
-  return panelMessage(container);
+  return gestionMessage('lieux', container);
 }
 
 /* ------------------------------------------------------------------ */
@@ -233,10 +234,10 @@ function buildPlaceModal(customId, title, place) {
     .setTitle(truncate(title, 45))
     .addLabelComponents(
       textField("Nom de l'entreprise / Lieu", FIELDS.name, { maxLength: MAX_NAME_LENGTH, value: place?.name }),
-      textField('Emoji du lieu', FIELDS.emoji, { placeholder: 'Ex : 🏦', maxLength: MAX_EMOJI_LENGTH, value: place?.emoji ?? undefined }),
+      textField('Émoji du lieu', FIELDS.emoji, { placeholder: 'Ex. : 🏦', maxLength: MAX_EMOJI_LENGTH, value: place?.emoji ?? undefined }),
       textField('Temps max / semaine', FIELDS.weekly, {
-        description: 'Du lundi 00:00 au dimanche 23:59:59. 0 = infini (ex : 5h, 1h30, 45min).',
-        placeholder: 'Ex : 5h',
+        description: 'Du lundi 00:00 au dimanche 23:59:59. 0 = infini (ex. : 5h, 1h30, 45 min).',
+        placeholder: 'Ex. : 5h',
         maxLength: 20,
         value: weekly === null || weekly === undefined ? undefined : formatHours(weekly),
       }),
@@ -262,10 +263,10 @@ function readPlaceFields(fields) {
 
   if (!name) return { error: `${EMOJI.ERREUR} Renseigne le nom de l'entreprise / du lieu.` };
   if (!isEmoji(emoji)) {
-    return { error: `${EMOJI.ERREUR} « Emoji du lieu » : indique un seul émoji (ex : 🏦) ou un émoji du serveur au format \`<:nom:id>\`.` };
+    return { error: `${EMOJI.ERREUR} « Émoji du lieu » : indique un seul émoji (ex. : 🏦) ou un émoji du serveur au format \`<:nom:id>\`.` };
   }
   if (weeklyMaxMinutes === null) {
-    return { error: `${EMOJI.ERREUR} « Temps max / semaine » : indique une durée, ex : 5h, 1h30 ou 45min (0 = infini, une semaine maximum).` };
+    return { error: `${EMOJI.ERREUR} « Temps max / semaine » : indique une durée, par exemple 5h, 1h30 ou 45 min (0 = infini, une semaine maximum).` };
   }
   if (!WHEN_CHOICES.some((choice) => choice.value === when) || (visit && !VISIT_CHOICES.some((choice) => choice.value === visit))) {
     return { error: `${EMOJI.ERREUR} Réponses invalides, réessaie.` };

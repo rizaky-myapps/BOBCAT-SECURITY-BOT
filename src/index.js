@@ -9,7 +9,7 @@ const { deployCommands } = require('./commands/deploy');
 const { startJobs } = require('./jobs');
 const { logAction } = require('./utils/logger');
 
-// GuildMembers (intent privilégié) : nécessaire pour lister les membres ayant le rôle superviseur (/gestion → Superviseur ATM)
+// GuildMembers (intent privilégié) : nécessaire pour lister les membres ayant le rôle superviseur (/gestion → Liste des superviseurs)
 // et les employés (/patrouille).
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
 

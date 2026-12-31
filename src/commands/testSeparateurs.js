@@ -21,9 +21,9 @@ function reportLine({ channelId, status, url, error }) {
 
 /** Rapport du test : salons ayant reçu le séparateur ou non. */
 function renderReport(report) {
-  if (!report.length) return `${EMOJI.INFO} Aucun salon dans la liste des séparateurs (/gestion → Séparateurs).`;
+  if (!report.length) return `${EMOJI.INFO} Aucun salon dans la liste des séparateurs (/gestion → Séparateur de semaine).`;
   if (report.every((entry) => entry.status === 'no_text')) {
-    return `${EMOJI.ERREUR} Aucun texte choisi (/gestion → Séparateurs → texte) : rien n'a été envoyé.`;
+    return `${EMOJI.ERREUR} Aucun texte choisi (/gestion → Séparateur de semaine → « Choisir le texte ») : rien n'a été envoyé.`;
   }
   const received = report.filter((entry) => entry.status === 'sent' || entry.status === 'already').length;
   return [

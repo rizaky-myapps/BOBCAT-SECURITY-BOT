@@ -69,7 +69,7 @@ async function renderSessionPanel(session, notice) {
   } else {
     // « Gestion du Dispatch » : premier dispatching à partir des votes. Ensuite, un bouton par action.
     const first = [labelButton(`atm:pinfo:${id}`, ButtonStyle.Secondary, 'Modifier les informations')];
-    if (!session.dispatchedAt) first.push(labelButton(`atm:pdispatch:${id}`, ButtonStyle.Secondary, 'Gestion du Dispatch'));
+    if (!session.dispatchedAt) first.push(labelButton(`atm:pdispatch:${id}`, ButtonStyle.Secondary, 'Gestion du dispatch'));
     container.addActionRowComponents(row(...first));
     if (session.dispatchedAt) {
       const agents = session.dispatch.filter((agent) => agent.userId !== session.creatorId && agent.userId !== session.supervisorId);

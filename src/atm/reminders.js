@@ -19,7 +19,7 @@ async function pingCoAtmForDispatch(client, session) {
     [
       `## ${EMOJI.DISPATCH_A_FAIRE} Session ATM à dispatcher`,
       `<@${session.creatorId}>, ta session prévue à <t:${ts}:t> (<t:${ts}:R>) n'est pas encore dispatchée : ${session.available.length} agent(s) disponible(s).`,
-      `Fais ton dispatch avec le bouton ${EMOJI.BOUTON_GESTION} de la session → « Gestion du Dispatch ».`,
+      `Fais ton dispatch avec le bouton ${EMOJI.BOUTON_GESTION} de la session → « Gestion du dispatch ».`,
     ].join('\n'),
     { buttons: [sessionLinkButton(session)] },
   );

@@ -15,18 +15,18 @@ const {
   buildDeleteModal,
   collator,
   normalizeSpaces,
-  panelMessage,
   section,
   text,
   textField,
   truncate,
 } = require('./ui');
+const { gestionMessage } = require('./menu');
 
 const MAX_NAME_LENGTH = 40;
 const MAX_PLATE_LENGTH = 8;
 const MAX_KM = 9_999_999;
 /** Limites d'un message Discord (40 composants, 4000 caractères) : la liste est découpée en pages. */
-const GROUPS_PER_PAGE = 9;
+const GROUPS_PER_PAGE = 7;
 const PAGE_CHARS = 3500;
 const GROUP_CHARS = 3300;
 /** « Modifier : <nom> » : jusqu'à 4 listes de 25 plaques (+ le kilométrage : 5 composants par modal). */
@@ -65,7 +65,7 @@ function parseKm(raw) {
   return km <= MAX_KM ? km : null;
 }
 
-const KM_ERROR = `${EMOJI.ERREUR} Le kilométrage doit être un nombre entier (ex : 12500).`;
+const KM_ERROR = `${EMOJI.ERREUR} Le kilométrage doit être un nombre entier (ex. : 12500).`;
 
 const formatKm = (km) => `${new Intl.NumberFormat('fr-FR').format(km)} km`;
 
@@ -157,7 +157,7 @@ async function renderVehiclePanel(guildId, { page = 0, focus } = {}) {
     );
   }
   container.addSeparatorComponents(separator()).addActionRowComponents(new ActionRowBuilder().addComponents(row));
-  return panelMessage(container);
+  return gestionMessage('vehicules', container);
 }
 
 /* ------------------------------------------------------------------ */
@@ -167,7 +167,7 @@ async function renderVehiclePanel(guildId, { page = 0, focus } = {}) {
 const kmField = (value) =>
   textField('Kilométrage', FIELDS.km, {
     description: 'Kilométrage du prochain entretien',
-    placeholder: 'Ex : 12500',
+    placeholder: 'Ex. : 12500',
     maxLength: 12,
     value: value === undefined ? undefined : String(value),
   });
@@ -191,7 +191,7 @@ function buildAddModal(page, names) {
       ),
       textField('Nom du véhicule (si « Autre »)', FIELDS.otherName, {
         description: 'Uniquement si « Autre » est sélectionné.',
-        placeholder: 'Ex : Buffalo',
+        placeholder: 'Ex. : Buffalo',
         maxLength: MAX_NAME_LENGTH,
         required: false,
       }),

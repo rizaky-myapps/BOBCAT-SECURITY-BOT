@@ -133,8 +133,8 @@ async function checkManualAgents(guild, session, userIds) {
   const errors = [];
   for (const userId of userIds) {
     const member = guild.members.cache.get(userId);
-    if (userId === session.creatorId) errors.push(`${EMOJI.ERREUR} <@${userId}> est le CO-ATM de la session : il est déjà sur le dispatch.`);
-    else if (userId === session.supervisorId) errors.push(`${EMOJI.ERREUR} <@${userId}> est le superviseur de la session : il est déjà sur le dispatch.`);
+    if (userId === session.creatorId) errors.push(`${EMOJI.ERREUR} <@${userId}> est le CO-ATM de la session et figure déjà sur le dispatch.`);
+    else if (userId === session.supervisorId) errors.push(`${EMOJI.ERREUR} <@${userId}> est le superviseur de la session et figure déjà sur le dispatch.`);
     else if (!isEmployee(member)) errors.push(`${EMOJI.ERREUR} <@${userId}> n'a pas le rôle employés.`);
     else {
       const [conflict] = await findConflictingSessions(session.guildId, userId, session.scheduledAt);
@@ -292,7 +292,7 @@ async function getAtmVehicles(guildId) {
 
 /** Message affiché quand la plaque saisie pour « Autre » n'est pas celle d'un véhicule de la base. */
 const unknownPlateMessage = (plate) =>
-  `${EMOJI.ERREUR} La plaque \`${normalizeVehicle(plate)}\` n'est pas dans la liste des véhicules : vérifie que tu l'as bien écrite, sinon ce véhicule n'existe pas dans la base de données (/gestion → Véhicules).`;
+  `${EMOJI.ERREUR} La plaque \`${normalizeVehicle(plate)}\` n'est pas dans la liste des véhicules : vérifie que tu l'as bien écrite, sinon ce véhicule n'existe pas dans la base de données (/gestion → Liste des véhicules).`;
 
 /** La plaque saisie pour « Autre » est-elle celle d'un véhicule de la base (/gestion → Véhicules) ? */
 const isKnownPlate = async (guildId, plate) => Boolean(await Vehicle.findOne({ guildId, plate: normalizeVehicle(plate) }));

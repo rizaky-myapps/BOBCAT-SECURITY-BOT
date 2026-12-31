@@ -305,7 +305,7 @@ async function handleSupervisorButton(interaction, [id]) {
   const supervisors = await getSupervisorChoices(interaction.guild);
   if (!supervisors.length) {
     return interaction.reply(
-      ephemeralText(`${EMOJI.ERREUR} Aucun superviseur enregistré. Ajoute-en via \`/gestion\` → « Superviseur ATM ».`),
+      ephemeralText(`${EMOJI.ERREUR} Aucun superviseur enregistré. Ajoute-en via \`/gestion\` → « Liste des superviseurs ».`),
     );
   }
   return interaction.showModal(buildSupervisorChoiceModal(draft, supervisors));

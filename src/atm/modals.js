@@ -14,7 +14,6 @@ const FIELDS = {
   vehicle: 'vehicule',
   vehicleOther: 'vehicule_autre',
   supervisor: 'superviseur',
-  supervisors: 'superviseurs',
   cancelReason: 'raison',
   cancelDetails: 'raison_autre',
   agents: 'agents',
@@ -45,7 +44,7 @@ const vehicleOtherInput = (value, required) =>
     new TextInputBuilder()
       .setCustomId(FIELDS.vehicleOther)
       .setStyle(TextInputStyle.Short)
-      .setPlaceholder('Ex : XYZ 789')
+      .setPlaceholder('Ex. : XYZ 789')
       .setMaxLength(MAX_PLATE_LENGTH)
       .setRequired(required),
     value,
@@ -100,32 +99,6 @@ function buildSupervisorChoiceModal(draft, supervisors) {
     );
 }
 
-/**
- * Modal « Superviseur ATM » de /gestion : liste des membres ayant le rôle superviseur.
- * Les superviseurs déjà enregistrés sont pré-sélectionnés.
- * @param {{ label: string, value: string, description?: string, default: boolean }[]} options
- * @param {string} roleName
- */
-function buildSupervisorModal(options, roleName) {
-  return new ModalBuilder()
-    .setCustomId('sup:save')
-    .setTitle('Superviseurs')
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel('Liste des superviseurs')
-        .setDescription(truncate(`Membres ayant le rôle « ${roleName} »`, 100))
-        .setStringSelectMenuComponent(
-          new StringSelectMenuBuilder()
-            .setCustomId(FIELDS.supervisors)
-            .setPlaceholder('Sélectionne les superviseurs')
-            .setRequired(false)
-            .setMinValues(0)
-            .setMaxValues(options.length)
-            .addOptions(options),
-        ),
-    );
-}
-
 /** Fichiers envoyés dans un champ « upload » d'un modal (le champ peut être absent s'il est laissé vide). */
 function getUploadedFiles(interaction, customId) {
   if (!interaction.fields.fields.has(customId)) return [];
@@ -141,5 +114,4 @@ module.exports = {
   vehicleOtherInput,
   buildInfoModal,
   buildSupervisorChoiceModal,
-  buildSupervisorModal,
 };

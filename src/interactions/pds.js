@@ -38,7 +38,7 @@ async function loadEditablePds(interaction, id) {
   if (!pds || (pds.sessionId && !session)) error = `${EMOJI.ERREUR} Cette PDS est introuvable.`;
   else if (!canManagePds(interaction, pds, session)) error = forbiddenMessage(pds, 'modifier');
   else if (session && session.status !== 'in_progress') error = `${EMOJI.ERREUR} La session n'est plus active : la modification n'est pas possible.`;
-  else if (!session && !isStandaloneEditable(pds)) error = `${EMOJI.ERREUR} Un remplissage unique sans session n'est modifiable que 15 minutes après son envoi.`;
+  else if (!session && !isStandaloneEditable(pds)) error = `${EMOJI.ERREUR} Un remplissage unique sans session n'est modifiable que pendant les 15 minutes qui suivent son envoi.`;
 
   if (error) {
     await interaction.reply(ephemeralText(error));
@@ -135,7 +135,7 @@ async function handleStandalonePdsModal(interaction) {
     const { pds, message } = await enqueue(PRIORITY.POST, `Poster une PDS sans session (${who(interaction)})`, () =>
       createPds(interaction, { agentIds: agents, mallettes, attachment }),
     );
-    return interaction.editReply(textMessage(`${EMOJI.SUCCES} PDS n°${String(pds.number).padStart(2, '0')} posté : ${message.url}`));
+    return interaction.editReply(textMessage(`${EMOJI.SUCCES} PDS n°${String(pds.number).padStart(2, '0')} postée : ${message.url}`));
   } catch (createError) {
     console.error('[PDS] Création impossible :', createError);
     return interaction.editReply(textMessage(`${EMOJI.ERREUR} Impossible d'envoyer la PDS : ${createError.message}`));

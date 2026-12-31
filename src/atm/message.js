@@ -67,8 +67,8 @@ function buildMainText(data) {
 
   return [
     '# SESSION ATM',
-    `Recherche d'agent pour un ravitaillement d'ATM.${data.pingMention ? ` ${data.pingMention}` : ''}`,
-    "Ceux présent sur le dispatch, rendez-vous à l'heure indiquée au QG.",
+    `Recherche d'agents pour un ravitaillement d'ATM.${data.pingMention ? ` ${data.pingMention}` : ''}`,
+    "Ceux présents sur le dispatch, rendez-vous à l'heure indiquée au QG.",
     '',
     `> **Date :** ${ts ? `<t:${ts}:d>` : EMPTY}`,
     `> **Heure :** ${ts ? `<t:${ts}:t> <t:${ts}:R>` : EMPTY}`,
