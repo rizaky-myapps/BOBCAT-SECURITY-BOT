@@ -47,6 +47,10 @@ const patrolSchema = new Schema(
      * patrouille en cours : la question ne leur est plus posée pour celle-ci.
      */
     managers: [{ type: String }],
+    /** Fil privé où les agents sont pingés quand la patrouille n'a plus d'action depuis un moment (réutilisé). */
+    inactivityThreadId: { type: String, default: null },
+    /** Dernière demande « toujours en cours ? » (une seule par période sans action). */
+    inactivityRemindedAt: { type: Date, default: null },
     /** Historique (bouton 👁️) : qui a fait quoi, et quand. */
     history: [historySchema],
   },

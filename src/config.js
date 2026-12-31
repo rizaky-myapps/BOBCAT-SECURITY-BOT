@@ -48,6 +48,8 @@ const config = {
   timezone: env('TIMEZONE') || 'Europe/Paris',
   /** Nombre minimum de personnes sur le dispatch (CO-ATM compris) pour commencer une session ATM. */
   atmMinAgents: positiveInt(env('ATM_MIN_AGENTS'), 3),
+  /** Minutes sans aucune action sur une patrouille en cours avant de demander aux agents si elle l'est toujours. */
+  patrolInactivityMinutes: positiveInt(env('PATROL_INACTIVITY_MINUTES'), 45),
 };
 
 /** Nom de la variable du .env correspondant à chaque clé obligatoire (pour les messages d'erreur). */

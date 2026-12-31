@@ -17,6 +17,7 @@ const { scheduleSeparators } = require('./gestion/separatorJob');
 const { isExperienceLoaded, loadExperience } = require('./atm/experience');
 const { lockStandalonePdsEdits } = require('./atm/pds');
 const { moveFinishedPatrols } = require('./patrouille/store');
+const { checkInactivePatrols } = require('./patrouille/inactivity');
 const { logAction } = require('./utils/logger');
 
 /** Supprime les brouillons non envoyés créés il y a plus de 5h. */
@@ -57,6 +58,8 @@ function startJobs(client) {
   every(DRAFT_CLEANUP_INTERVAL, 'Brouillons', deleteExpiredDrafts);
   every(DRAFT_CLEANUP_INTERVAL, 'Corbeille', moveClosedSessionsToBasket);
   every(DRAFT_CLEANUP_INTERVAL, 'Patrouilles terminées', moveFinishedPatrols);
+  // Patrouilles en cours sans action depuis PATROL_INACTIVITY_MINUTES : « toujours en cours ? » dans un fil privé.
+  every(SESSION_CHECK_INTERVAL, 'Patrouilles sans action', () => checkInactivePatrols(client));
   every(SUPERVISOR_CHECK_INTERVAL, 'Supervision', () => expirePendingRequests(client));
   every(SUPERVISOR_ROLE_CHECK_INTERVAL, 'Superviseurs', () => checkSupervisorRoles(client));
   every(SESSION_CHECK_INTERVAL, 'Sessions', async () => {

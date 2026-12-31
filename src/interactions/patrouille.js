@@ -704,6 +704,50 @@ async function handleDetailsButton(interaction, [id]) {
   return interaction.reply(ephemeralText(renderDetails(patrol)));
 }
 
+/* ------------------------------------------------------------------ */
+/* Fil « toujours en cours ? » (aucune action depuis un moment)        */
+/* ------------------------------------------------------------------ */
+
+/** Réponse possible seulement par les agents de la patrouille et la direction, tant qu'elle est en cours. */
+async function loadInactivityPatrol(interaction, id) {
+  const patrol = await findPatrol(id);
+  if (!patrol || patrol.status !== 'in_progress') {
+    await interaction.update(textMessage(`${EMOJI.INFO} Cette patrouille n'est plus en cours.`));
+    return null;
+  }
+  if (!isMember(patrol, interaction.user.id) && !hasRole(interaction.member, config.roles.direction)) {
+    await reply(interaction, `${EMOJI.INTERDIT} Seuls les agents de la patrouille et la direction peuvent répondre.`);
+    return null;
+  }
+  return patrol;
+}
+
+/** « Oui, toujours en cours » : compte comme une action (nouvelle demande après la même durée sans action). */
+async function handleAliveButton(interaction, [id]) {
+  const patrol = await loadInactivityPatrol(interaction, id);
+  if (!patrol) return;
+  track(patrol, interaction, 'a confirmé que la patrouille est toujours en cours');
+  try {
+    await patrol.save();
+  } catch (error) {
+    if (error.name !== 'VersionError') throw error;
+    return reply(interaction, VERSION_ERROR);
+  }
+  logAction('Patrouille', `${patrol.name} : ${who(interaction)} confirme qu'elle est toujours en cours`);
+  return interaction.update(
+    textMessage(`${EMOJI.SUCCES} <@${interaction.user.id}> a confirmé que la patrouille **${patrol.name}** est toujours en cours (\`${formatClock(new Date())}\`).`),
+  );
+}
+
+/** « Non, elle est finie » : rappel de la terminer (ou de l'annuler) avec les boutons de son message. */
+async function handleDeadButton(interaction, [id]) {
+  const patrol = await loadInactivityPatrol(interaction, id);
+  if (!patrol) return;
+  logAction('Patrouille', `${patrol.name} : ${who(interaction)} indique qu'elle n'est plus en cours`);
+  const text = `${EMOJI.INFO} <@${interaction.user.id}> a indiqué que la patrouille **${patrol.name}** n'est plus en cours : termine-la (ou annule-la) avec les boutons de son message.`;
+  return interaction.update(textMessage([text, patrolLink(patrol)].filter(Boolean).join('\n')));
+}
+
 /** Actions refaites après la confirmation de la direction. */
 const GRANT_ACTIONS = {
   add: handleAddPlaceButton,
@@ -716,6 +760,8 @@ const GRANT_ACTIONS = {
 };
 
 module.exports = {
+  handleAliveButton,
+  handleDeadButton,
   handlePatrolModal,
   handleAddPlaceButton,
   handleAddPlaceModal,
