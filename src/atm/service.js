@@ -280,7 +280,7 @@ async function getUsedResources(guildId, scheduledAt, excludeId = null) {
 }
 
 /**
- * Véhicules proposés dans /atms : ceux de la base (/gestion → Véhicules) ayant le tag ATM, triés par nom.
+ * Véhicules proposés dans /atm : ceux de la base (/gestion → Véhicules) ayant le tag ATM, triés par nom.
  * La valeur du menu est la plaque.
  */
 async function getAtmVehicles(guildId) {

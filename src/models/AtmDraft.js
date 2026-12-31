@@ -16,7 +16,7 @@ const supervisorRequestSchema = new Schema(
 );
 
 /**
- * Brouillon d'une session ATM pendant l'aperçu de /atms (avant envoi).
+ * Brouillon d'une session ATM pendant l'aperçu de /atm (avant envoi).
  * Supprimé 5h après sa création s'il n'a pas été envoyé (cf. src/jobs.js).
  */
 const atmDraftSchema = new Schema({

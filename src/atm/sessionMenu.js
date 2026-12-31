@@ -25,13 +25,13 @@ const v2 = (container) => ({
   allowedMentions: { parse: [] },
 });
 
-/** Choix du message de /atms. */
+/** Choix du message de /atm. */
 const MENU_CHOICES = [
   { label: 'Poster une session ATM', value: 'session', description: 'Sélectionne cette option si tu souhaites programmer une session ATM' },
   { label: 'Remplir un ATM uniquement', value: 'pds', description: 'Sélectionne cette option uniquement si tu remplis un seul ATM' },
 ];
 
-/** Message de /atms : poster une session ATM ou remplir un ATM uniquement (remplissage unique sans session). */
+/** Message de /atm : poster une session ATM ou remplir un ATM uniquement (remplissage unique sans session). */
 function renderSessionAtmMenu() {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(new TextDisplayBuilder().setContent('- **Que souhaites-tu faire ?**'))
@@ -50,7 +50,7 @@ function renderSessionAtmMenu() {
 }
 
 /**
- * Affiche l'aperçu de la session (brouillon réutilisé s'il existe), à la place du message de /atms
+ * Affiche l'aperçu de la session (brouillon réutilisé s'il existe), à la place du message de /atm
  * ou du message d'avertissement (« Poster quand même »).
  */
 async function showPreview(interaction) {
@@ -128,7 +128,7 @@ async function handleStandalonePds(interaction) {
   return interaction.showModal(buildStandalonePdsModal(options));
 }
 
-/** Choix dans la liste du message de /atms. */
+/** Choix dans la liste du message de /atm. */
 async function handleSessionMenuSelect(interaction) {
   const [choice] = interaction.values;
   if (choice === 'pds') return handleStandalonePds(interaction);

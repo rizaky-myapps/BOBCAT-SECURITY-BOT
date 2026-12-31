@@ -15,7 +15,7 @@ async function getSupervisors(guild) {
     .sort((a, b) => collator.compare(a.name, b.name));
 }
 
-/** Panneau « Superviseurs ATM » : membres proposés dans « Choix du superviseur » de /atms. */
+/** Panneau « Superviseurs ATM » : membres proposés dans « Choix du superviseur » de /atm. */
 async function renderSupervisorPanel(guild) {
   const supervisors = await getSupervisors(guild);
   const container = new ContainerBuilder()

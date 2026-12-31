@@ -68,7 +68,7 @@ const selectLabel = (label, customId, choices, placeholder, selected) =>
     );
 
 /**
- * Modal « Informations générales » de l'aperçu de /atms : tenue, radio, véhicule (et plaque si « Autre »).
+ * Modal « Informations générales » de l'aperçu de /atm : tenue, radio, véhicule (et plaque si « Autre »).
  * @param {{ radios: object[], vehicles: object[] }} choices Radios et véhicules encore disponibles à cette heure-là.
  */
 function buildInfoModal(draft, choices) {

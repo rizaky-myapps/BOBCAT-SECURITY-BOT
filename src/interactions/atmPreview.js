@@ -66,7 +66,7 @@ const LOCKED_MESSAGE =
 async function loadDraft(interaction, id) {
   const draft = isValidObjectId(id) ? await AtmDraft.findById(id) : null;
   if (!draft) {
-    await interaction.reply(ephemeralText(`${EMOJI.ERREUR} Cet aperçu a expiré. Relance la commande \`/atms\` → « Poster une session ATM ».`));
+    await interaction.reply(ephemeralText(`${EMOJI.ERREUR} Cet aperçu a expiré. Relance la commande \`/atm\` → « Poster une session ATM ».`));
     return null;
   }
   if (draft.userId !== interaction.user.id) {

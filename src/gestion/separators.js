@@ -15,6 +15,7 @@ const { messageUrl } = require('./separatorJob');
 const { separator } = require('../utils/v2');
 const { MAX_OPTIONS, button, buildDeleteModal, collator, section, text, truncate } = require('./ui');
 const { gestionMessage } = require('./menu');
+const EMOJI = require('../emoji');
 
 const CHANNELS_FIELD = 'salons';
 const TEXT_FIELD = 'texte';
@@ -33,6 +34,7 @@ async function getSeparatorChannels(guild) {
       id: entry.channelId,
       name: guild.channels?.cache.get(entry.channelId)?.name ?? entry.channelId,
       lastMessageId: entry.lastMessageId,
+      testCount: entry.testMessageIds?.length ?? 0,
     }))
     .sort((a, b) => collator.compare(a.name, b.name));
 }
@@ -68,9 +70,42 @@ async function renderSeparatorPanel(guild) {
     )
     .addSeparatorComponents(separator())
     .addActionRowComponents(
-      new ActionRowBuilder().addComponents(button('sep:del', 'Retirer un salon', ButtonStyle.Danger).setDisabled(!channels.length)),
+      new ActionRowBuilder().addComponents(
+        button('sep:del', 'Retirer un salon', ButtonStyle.Danger).setDisabled(!channels.length),
+        button('sep:test', 'Tester les séparateurs', ButtonStyle.Primary).setDisabled(!channels.length),
+        button('sep:testdel', 'Supprimer les séparateurs de test', ButtonStyle.Danger).setDisabled(
+          !channels.some((channel) => channel.testCount),
+        ),
+      ),
     );
   return gestionMessage('sep', container);
+}
+
+/** Ligne du rapport de test pour un salon. */
+function testReportLine({ channelId, status, url, error }) {
+  switch (status) {
+    case 'sent':
+      return `> ${EMOJI.SUCCES} <#${channelId}> : reçu — ${url}`;
+    case 'missing':
+      return `> ${EMOJI.ERREUR} <#${channelId}> : non reçu — salon introuvable ou inaccessible au bot`;
+    default:
+      return `> ${EMOJI.ERREUR} <#${channelId}> : non reçu — ${error ?? 'erreur inconnue'}`;
+  }
+}
+
+/** Rapport de « Tester les séparateurs » : salons ayant reçu le séparateur ou non. */
+function renderTestReport(report) {
+  if (!report.length) return `${EMOJI.INFO} Aucun salon dans la liste des séparateurs.`;
+  if (report.every((entry) => entry.status === 'no_text')) {
+    return `${EMOJI.ERREUR} Aucun texte choisi (bouton « Choisir le texte ») : rien n'a été envoyé.`;
+  }
+  const received = report.filter((entry) => entry.status === 'sent').length;
+  return [
+    '## Test des séparateurs',
+    ...report.map(testReportLine),
+    `-# ${report.length} salon(s) : ${received} reçu(s), ${report.length - received} non reçu(s).`,
+    ...(received ? ['-# Pour les retirer des salons : bouton « Supprimer les séparateurs de test ».'] : []),
+  ].join('\n');
 }
 
 /** « Choisir le texte » : texte envoyé chaque dimanche (pré-rempli avec le texte actuel). */
@@ -125,4 +160,5 @@ module.exports = {
   getSeparatorChannels,
   getSeparatorText,
   renderSeparatorPanel,
+  renderTestReport,
 };

@@ -21,7 +21,7 @@ const EMOJI = require('../emoji');
  * Routage des composants / modals par préfixe de custom_id ("<namespace>:<action>:<arguments...>").
  */
 const componentHandlers = {
-  // /atms : « Poster une session ATM » / « Remplir un ATM uniquement »
+  // /atm : « Poster une session ATM » / « Remplir un ATM uniquement »
   'satm:menu': handleSessionMenuSelect,
   // Aperçu de la session (« Poster une session ATM »)
   'atm:info': preview.handleInfoButton,
@@ -131,6 +131,8 @@ const componentHandlers = {
   'sep:addsub': gestion.handleSeparatorAddModal,
   'sep:del': gestion.handleSeparatorDeleteButton,
   'sep:delsub': gestion.handleSeparatorDeleteModal,
+  'sep:test': gestion.handleSeparatorTestButton,
+  'sep:testdel': gestion.handleSeparatorTestDeleteButton,
   'sep:text': gestion.handleSeparatorTextButton,
   'sep:textsub': gestion.handleSeparatorTextModal,
 };

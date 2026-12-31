@@ -4,14 +4,13 @@ const { logAction } = require('../utils/logger');
 const supprimerPds = require('./supprimerPds');
 const patrouille = require('./patrouille');
 const gestion = require('./gestion');
-const atms = require('./atms');
-const testSeparateurs = require('./testSeparateurs');
+const atm = require('./atm');
 const reouvrirPatrouille = require('./reouvrirPatrouille');
 // Temporaire : /experience-atm
 const experienceAtm = require('./experienceAtm');
 
 /** Commandes du bot : commandes slash et commande du menu contextuel des messages. */
-const ALL_COMMANDS = [atms, supprimerPds, patrouille, reouvrirPatrouille, gestion, testSeparateurs, experienceAtm];
+const ALL_COMMANDS = [atm, supprimerPds, patrouille, reouvrirPatrouille, gestion, experienceAtm];
 
 /** Section « commands » d'un fichier de configuration JSON. */
 function readCommands(file) {

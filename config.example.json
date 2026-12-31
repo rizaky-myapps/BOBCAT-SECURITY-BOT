@@ -1,11 +1,10 @@
 {
   "commands": {
-    "atms": true,
+    "atm": true,
     "Supprimer la PDS": true,
     "patrouille": true,
     "Réouvrir la patrouille": true,
     "gestion": true,
-    "test-separateurs": true,
     "experience-atm": true
   }
 }

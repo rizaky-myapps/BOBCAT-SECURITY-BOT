@@ -3,7 +3,7 @@ const { renderSessionAtmMenu } = require('../atm/sessionMenu');
 
 module.exports = {
   data: new SlashCommandBuilder()
-    .setName('atms')
+    .setName('atm')
     .setDescription('Session ATM ou remplissage unique sans session')
     .setContexts(InteractionContextType.Guild),
 

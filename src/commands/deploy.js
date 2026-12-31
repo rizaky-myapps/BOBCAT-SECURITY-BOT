@@ -2,7 +2,7 @@ const { config } = require('../config');
 const { commands, disabledCommands } = require('./index');
 const { logAction } = require('../utils/logger');
 
-/** Nom affiché dans les logs : /atms pour une commande slash, « Supprimer la PDS » pour le menu contextuel. */
+/** Nom affiché dans les logs : /atm pour une commande slash, « Supprimer la PDS » pour le menu contextuel. */
 const commandLabel = (command) => (command.type === 1 ? `/${command.name}` : `« ${command.name} »`);
 
 /**

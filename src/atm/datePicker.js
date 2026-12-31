@@ -4,7 +4,7 @@ const { formatDateTime, getUpcomingDays, parseDateTime } = require('../utils/dat
 const EMOJI = require('../emoji');
 
 /**
- * Choix de la date et de l'heure dans l'aperçu de /atms : liste Date, puis Heure, puis Minutes.
+ * Choix de la date et de l'heure dans l'aperçu de /atm : liste Date, puis Heure, puis Minutes.
  * Seuls les horaires à venir sont proposés.
  */
 

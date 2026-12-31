@@ -29,7 +29,7 @@ const forbiddenMessage = (pds, action) =>
 
 /**
  * Charge la PDS et sa session. PDS d'une session : CO-ATM de la session, son superviseur et direction, tant que la session est
- * en cours. PDS sans session (« Remplissage unique sans session » de /atms) : son auteur et la direction, pendant 15 min
+ * en cours. PDS sans session (« Remplissage unique sans session » de /atm) : son auteur et la direction, pendant 15 min
  * après sa création.
  */
 async function loadEditablePds(interaction, id) {
@@ -117,7 +117,7 @@ async function handlePdsDeleteCancel(interaction) {
 }
 
 /**
- * Validation du modal « Remplissage unique sans session » de /atms (PDS sans session) : agents (jusqu'à 3 employés, en plus de celui
+ * Validation du modal « Remplissage unique sans session » de /atm (PDS sans session) : agents (jusqu'à 3 employés, en plus de celui
  * qui poste, CO-ATM), mallettes, photo.
  * Chargement affiché le temps que la PDS se poste (file des actions, priorité 2).
  */

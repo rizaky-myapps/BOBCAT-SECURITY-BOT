@@ -8,6 +8,8 @@ const separatorChannelSchema = new Schema(
     /** Dernier séparateur envoyé par le bot dans ce salon (null si aucun). */
     lastMessageId: { type: String, default: null },
     lastSentAt: { type: Date, default: null },
+    /** Séparateurs envoyés par « Tester les séparateurs », pas encore supprimés. */
+    testMessageIds: [{ type: String }],
   },
   { timestamps: true },
 );

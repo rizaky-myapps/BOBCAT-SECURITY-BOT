@@ -32,10 +32,12 @@ const messageUrl = (guildId, channelId, messageId) => `https://discord.com/chann
 /**
  * Envoie le texte des séparateurs dans chaque salon de la liste (d'un seul serveur si `guildId` est donné).
  * Si le dernier message du salon est déjà le dernier séparateur envoyé par le bot, rien n'est reposté.
+ * `test` (« Tester les séparateurs ») : toujours envoyé, gardé à part pour pouvoir le supprimer ensuite, sans
+ * compter comme le séparateur de la semaine.
  * @returns {Promise<{ channelId: string, status: 'sent'|'already'|'no_text'|'missing'|'error', url?: string, error?: string }[]>}
  *   Rapport par salon : envoyé, déjà présent, pas de texte choisi, salon introuvable / inaccessible, erreur.
  */
-async function sendSeparators(client, { guildId = null } = {}) {
+async function sendSeparators(client, { guildId = null, test = false } = {}) {
   const entries = await SeparatorChannel.find(guildId ? { guildId } : {});
   const texts = new Map();
   const report = [];
@@ -55,15 +57,16 @@ async function sendSeparators(client, { guildId = null } = {}) {
         continue;
       }
       const [last] = [...(await channel.messages.fetch({ limit: 1 })).values()];
-      if (last && entry.lastMessageId && last.id === entry.lastMessageId) {
+      if (!test && last && entry.lastMessageId && last.id === entry.lastMessageId) {
         logAction('Séparateurs', `#${channel.name} : le dernier message est déjà le séparateur, rien n'est reposté`);
         report.push({ channelId: entry.channelId, status: 'already', url: messageUrl(entry.guildId, entry.channelId, last.id) });
         continue;
       }
       // Texte seul (contenu du message, sans composant) ; les mentions éventuelles ne notifient personne.
       const message = await channel.send({ content: text, allowedMentions: { parse: [] } });
-      await SeparatorChannel.updateOne({ _id: entry._id }, { $set: { lastMessageId: message.id, lastSentAt: new Date() } });
-      logAction('Séparateurs', `Séparateur envoyé dans #${channel.name} : ${message.url}`);
+      const update = test ? { $push: { testMessageIds: message.id } } : { $set: { lastMessageId: message.id, lastSentAt: new Date() } };
+      await SeparatorChannel.updateOne({ _id: entry._id }, update);
+      logAction('Séparateurs', `Séparateur${test ? ' de test' : ''} envoyé dans #${channel.name} : ${message.url}`);
       report.push({ channelId: entry.channelId, status: 'sent', url: message.url });
     } catch (error) {
       console.error(`[Séparateurs] Envoi impossible dans ${entry.channelId} :`, error);
@@ -71,6 +74,34 @@ async function sendSeparators(client, { guildId = null } = {}) {
     }
   }
   return report;
+}
+
+/**
+ * Supprime les séparateurs envoyés par « Tester les séparateurs » dans les salons de la liste du serveur.
+ * Message déjà supprimé ou salon disparu : retiré de la liste sans erreur.
+ * @returns {Promise<{ deleted: number, failed: number }>} Supprimés, et ceux qui n'ont pas pu l'être (gardés).
+ */
+async function deleteTestSeparators(client, guildId) {
+  let deleted = 0;
+  let failed = 0;
+  for (const entry of await SeparatorChannel.find({ guildId })) {
+    if (!entry.testMessageIds?.length) continue;
+    const channel = await client.channels.fetch(entry.channelId).catch(() => null);
+    const kept = [];
+    for (const messageId of channel ? entry.testMessageIds : []) {
+      try {
+        await channel.messages.delete(messageId);
+        deleted += 1;
+      } catch (error) {
+        if (error.code === 10008) continue; // déjà supprimé
+        console.error(`[Séparateurs] Suppression du séparateur de test ${messageId} impossible :`, error);
+        kept.push(messageId);
+        failed += 1;
+      }
+    }
+    await SeparatorChannel.updateOne({ _id: entry._id }, { $set: { testMessageIds: kept } });
+  }
+  return { deleted, failed };
 }
 
 /** Programme l'envoi des séparateurs tous les dimanches à 23:59:59. */
@@ -90,4 +121,4 @@ function scheduleSeparators(client, from = Date.now()) {
   }, Math.max(0, next.getTime() - Date.now()));
 }
 
-module.exports = { getNextSendTime, messageUrl, scheduleSeparators, sendSeparators };
+module.exports = { deleteTestSeparators, getNextSendTime, messageUrl, scheduleSeparators, sendSeparators };
