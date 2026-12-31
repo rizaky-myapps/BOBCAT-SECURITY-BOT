@@ -12,7 +12,15 @@ const { config } = require('../config');
 const { ephemeralPanel, getDeleteSelection, normalizeSpaces } = require('../gestion/ui');
 const { ephemeralText } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
+const { change, detail, inline, logChange } = require('../utils/logs');
+const { formatAgentName } = require('../atm/pds');
 const EMOJI = require('../emoji');
+
+/** « un véhicule » / « 2 véhicules ». */
+const count = (n, one, many) => (n > 1 ? `${n} ${many}` : one);
+
+/** Membre dans un log : « **[13] • Kayden Wiliam** (<@id>) ». */
+const memberLine = (userId, name) => `> - **${formatAgentName(name || userId)}** (<@${userId}>)`;
 
 /** Erreur MongoDB « clé en double » (index unique). */
 const isDuplicate = (error) => error?.code === 11000;
@@ -77,6 +85,12 @@ async function handleVehicleAddModal(interaction, [page]) {
     return interaction.reply(ephemeralText(`${EMOJI.ERREUR} La plaque \`${plate}\` est déjà enregistrée.`));
   }
   logAction('BDD', `Création dans Vehicule-List : ${name} ${plate} (prochain entretien ${km} km${tag ? `, tag ${tag}` : ''}) par ${who(interaction)}`);
+  logChange(interaction, 'a ajouté un véhicule', [
+    detail('Véhicule', name),
+    detail('Plaque', plate),
+    detail('Prochain entretien', vehicles.formatKm(km)),
+    ...(tag ? [detail('Tag', vehicles.TAGS.find((item) => item.value === tag)?.label ?? tag)] : []),
+  ]);
   return updateVehiclePanel(interaction, { page: Number(page), focus: name });
 }
 
@@ -103,7 +117,8 @@ async function handleVehicleEditModal(interaction, [, page]) {
   const km = vehicles.parseKm(interaction.fields.getTextInputValue(vehicles.FIELDS.km));
   if (km === null) return interaction.reply(ephemeralText(vehicles.KM_ERROR));
 
-  const vehicle = isValidObjectId(selectedId)
+  const previous = await findVehicle(interaction, selectedId);
+  const vehicle = previous
     ? await Vehicle.findOneAndUpdate(
         { _id: selectedId, guildId: interaction.guildId },
         { $set: { nextServiceKm: km } },
@@ -112,6 +127,12 @@ async function handleVehicleEditModal(interaction, [, page]) {
     : null;
   if (!vehicle) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Ce véhicule n'existe plus.`));
   logAction('BDD', `Modification dans Vehicule-List : ${vehicle.name} ${vehicle.plate} → prochain entretien ${km} km par ${who(interaction)}`);
+  if (previous.nextServiceKm !== km) {
+    logChange(interaction, 'a modifié un véhicule', [
+      detail('Véhicule', `${vehicle.name} • ${vehicle.plate}`),
+      change('Prochain entretien', vehicles.formatKm(previous.nextServiceKm), vehicles.formatKm(km)),
+    ]);
+  }
   return updateVehiclePanel(interaction, { page: Number(page) });
 }
 
@@ -128,6 +149,11 @@ async function handleVehicleDeleteModal(interaction, [page]) {
     await Vehicle.deleteMany({ _id: { $in: ids }, guildId: interaction.guildId });
     if (deleted.length) {
       logAction('BDD', `Suppression dans Vehicule-List : ${deleted.map((v) => `${v.name} ${v.plate}`).join(', ')} par ${who(interaction)}`);
+      logChange(
+        interaction,
+        `a supprimé ${count(deleted.length, 'un véhicule', 'véhicules')}`,
+        deleted.map((v) => `> - \`${inline(v.name)}\` • \`${v.plate}\``),
+      );
     }
   }
   return updateVehiclePanel(interaction, { page: Number(page) });
@@ -136,6 +162,34 @@ async function handleVehicleDeleteModal(interaction, [page]) {
 /* ------------------------------------------------------------------ */
 /* Lieux de patrouille                                                 */
 /* ------------------------------------------------------------------ */
+
+/** Lieu dans un log : « > **Lieu :** 🏦 `Banque` ». */
+const placeLine = (place) => `> **Lieu :** ${place.emoji ? `${place.emoji} ` : ''}\`${inline(place.name)}\``;
+
+/** Réglages d'un lieu, lisibles. */
+const placeSettings = (place) => ({
+  "Quand s'y rendre": places.categoryOf(place).label,
+  'Temps max / semaine':
+    place.weeklyMaxMinutes === null || place.weeklyMaxMinutes === undefined
+      ? 'non renseigné'
+      : place.weeklyMaxMinutes === 0
+        ? 'infini'
+        : places.formatHours(place.weeklyMaxMinutes),
+  'Temps max par passage': place.visitMaxMinutes ? `${place.visitMaxMinutes} min` : 'pas de limite',
+});
+
+/** Détails d'un lieu ajouté. */
+const placeDetails = (place) => [placeLine(place), ...Object.entries(placeSettings(place)).map(([label, value]) => detail(label, value))];
+
+/** Réglages modifiés d'un lieu (avant → après). */
+function placeChanges(before, after) {
+  const lines = [];
+  if (before.name !== after.name) lines.push(change('Nom', before.name, after.name));
+  if ((before.emoji ?? '') !== (after.emoji ?? '')) lines.push(`> **Émoji :** ${before.emoji || 'aucun'} → ${after.emoji || 'aucun'}`);
+  const [old, now] = [placeSettings(before), placeSettings(after)];
+  for (const label of Object.keys(now)) if (old[label] !== now[label]) lines.push(change(label, old[label], now[label]));
+  return lines;
+}
 
 const updatePlacePanel = async (interaction) => interaction.update(await places.renderPlacePanel(interaction.guildId));
 
@@ -150,6 +204,7 @@ async function handlePlaceAddModal(interaction) {
     if (!isDuplicate(createError)) throw createError;
     return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Le lieu « ${values.name} » est déjà enregistré.`));
   }
+  logChange(interaction, 'a ajouté un lieu de patrouille', placeDetails(values));
   logAction('BDD', `Création dans Lieu-Patrouille-List : ${values.emoji} ${values.name} (${values.when}, ${values.weeklyMaxMinutes} min / semaine, ${values.visitMaxMinutes ?? 'pas de limite'} par passage) par ${who(interaction)}`);
   return updatePlacePanel(interaction);
 }
@@ -186,9 +241,10 @@ async function handlePlaceEditModal(interaction, [placeId, categoryValue, key]) 
   if (sameName && String(sameName._id) !== placeId) {
     return interaction.reply(ephemeralText(duplicateMessage));
   }
+  const previous = isValidObjectId(placeId) ? await PatrolPlace.findOne({ _id: placeId, guildId: interaction.guildId }) : null;
   let place;
   try {
-    place = isValidObjectId(placeId)
+    place = previous
       ? await PatrolPlace.findOneAndUpdate({ _id: placeId, guildId: interaction.guildId }, { $set: values }, { returnDocument: 'after' })
       : null;
   } catch (updateError) {
@@ -196,6 +252,8 @@ async function handlePlaceEditModal(interaction, [placeId, categoryValue, key]) 
     return interaction.reply(ephemeralText(duplicateMessage));
   }
   if (!place) return updatePenMessage(interaction, categoryValue, key, `${EMOJI.ERREUR} Ce lieu n'existe plus : la liste a été mise à jour.`);
+  const changes = placeChanges(previous, place);
+  if (changes.length) logChange(interaction, 'a modifié un lieu de patrouille', [placeLine(place), ...changes]);
   logAction('BDD', `Modification dans Lieu-Patrouille-List : ${place.emoji} ${place.name} (${place.when}, ${place.weeklyMaxMinutes} min / semaine, ${place.visitMaxMinutes ?? 'pas de limite'} par passage) par ${who(interaction)}`);
   return updatePenMessage(interaction, categoryValue, key, `${EMOJI.SUCCES} « ${place.name} » modifié.`);
 }
@@ -217,6 +275,7 @@ async function handlePlacePenDeleteModal(interaction, [categoryValue, key]) {
     await PatrolPlace.deleteMany({ _id: { $in: ids }, guildId: interaction.guildId });
     if (deleted.length) {
       logAction('BDD', `Suppression dans Lieu-Patrouille-List : ${deleted.map((p) => p.name).join(', ')} par ${who(interaction)}`);
+      logChange(interaction, `a supprimé ${count(deleted.length, 'un lieu de patrouille', 'lieux de patrouille')}`, deleted.map(placeLine));
       notice = `${EMOJI.SUCCES} Supprimé(s) : ${deleted.map((p) => `« ${p.name} »`).join(', ')}.`;
     }
   }
@@ -234,6 +293,8 @@ const handleSeparatorAddButton = (interaction) => interaction.showModal(separato
 async function handleSeparatorAddModal(interaction) {
   const ids = interaction.fields.fields.get(separators.CHANNELS_FIELD)?.values ?? [];
   if (ids.length) {
+    const known = new Set((await SeparatorChannel.find({ guildId: interaction.guildId, channelId: { $in: ids } })).map((e) => e.channelId));
+    const added = ids.filter((channelId) => !known.has(channelId));
     await SeparatorChannel.bulkWrite(
       ids.map((channelId) => ({
         updateOne: {
@@ -244,6 +305,9 @@ async function handleSeparatorAddModal(interaction) {
       })),
     );
     logAction('BDD', `Ajout dans Separateur-List : ${ids.join(', ')} par ${who(interaction)}`);
+    if (added.length) {
+      logChange(interaction, `a ajouté ${count(added.length, 'un salon', 'salons')} aux séparateurs`, added.map((id) => `> - <#${id}>`));
+    }
   }
   return updateSeparatorPanel(interaction);
 }
@@ -257,8 +321,12 @@ async function handleSeparatorDeleteButton(interaction) {
 async function handleSeparatorDeleteModal(interaction) {
   const ids = getDeleteSelection(interaction);
   if (ids.length) {
+    const removed = (await SeparatorChannel.find({ guildId: interaction.guildId, channelId: { $in: ids } })).map((e) => e.channelId);
     const { deletedCount } = await SeparatorChannel.deleteMany({ guildId: interaction.guildId, channelId: { $in: ids } });
-    if (deletedCount) logAction('BDD', `Suppression dans Separateur-List : ${ids.join(', ')} par ${who(interaction)}`);
+    if (deletedCount) {
+      logAction('BDD', `Suppression dans Separateur-List : ${ids.join(', ')} par ${who(interaction)}`);
+      logChange(interaction, `a retiré ${count(removed.length, 'un salon', 'salons')} des séparateurs`, removed.map((id) => `> - <#${id}>`));
+    }
   }
   return updateSeparatorPanel(interaction);
 }
@@ -270,8 +338,15 @@ async function handleSeparatorTextButton(interaction) {
 async function handleSeparatorTextModal(interaction) {
   const value = interaction.fields.getTextInputValue(separators.TEXT_FIELD).trim();
   if (!value) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Le texte ne peut pas être vide.`));
+  const previous = await separators.getSeparatorText(interaction.guildId);
   await SeparatorText.findOneAndUpdate({ guildId: interaction.guildId }, { $set: { text: value } }, { upsert: true });
   logAction('BDD', `Texte des séparateurs modifié par ${who(interaction)} (${value.length} caractères)`);
+  if (previous !== value) {
+    logChange(interaction, 'a modifié le texte des séparateurs', [
+      `> **Ancien texte :** ${previous ? `\`${inline(previous, 1500)}\`` : 'aucun'}`,
+      `> **Nouveau texte :** \`${inline(value, 1500)}\``,
+    ]);
+  }
   return updateSeparatorPanel(interaction);
 }
 
@@ -321,6 +396,8 @@ async function handleSupervisorAddModal(interaction) {
   const added = members.filter((member) => member && !member.user.bot && member.roles.cache.has(role.id));
   const refused = ids.filter((userId) => !added.some((member) => member.id === userId));
   if (added.length) {
+    const known = new Set((await Supervisor.find({ guildId, userId: { $in: added.map((m) => m.id) } })).map((e) => e.userId));
+    const fresh = added.filter((member) => !known.has(member.id));
     await Supervisor.bulkWrite(
       added.map((member) => ({
         updateOne: {
@@ -331,6 +408,13 @@ async function handleSupervisorAddModal(interaction) {
       })),
     );
     logAction('BDD', `Ajout dans Superviseur-List : ${added.map((m) => `${m.displayName} (${m.id})`).join(', ')} par ${who(interaction)}`);
+    if (fresh.length) {
+      logChange(
+        interaction,
+        `a ajouté ${count(fresh.length, 'un superviseur', 'superviseurs')}`,
+        fresh.map((member) => memberLine(member.id, member.displayName)),
+      );
+    }
   }
   await updateSupervisorPanel(interaction);
   if (refused.length) {
@@ -349,8 +433,16 @@ async function handleSupervisorDeleteButton(interaction) {
 async function handleSupervisorDeleteModal(interaction) {
   const ids = getDeleteSelection(interaction);
   if (ids.length) {
+    const removed = await Supervisor.find({ guildId: interaction.guildId, userId: { $in: ids } });
     const { deletedCount } = await Supervisor.deleteMany({ guildId: interaction.guildId, userId: { $in: ids } });
-    if (deletedCount) logAction('BDD', `Suppression dans Superviseur-List : ${ids.join(', ')} par ${who(interaction)}`);
+    if (deletedCount) {
+      logAction('BDD', `Suppression dans Superviseur-List : ${ids.join(', ')} par ${who(interaction)}`);
+      logChange(
+        interaction,
+        `a retiré ${count(removed.length, 'un superviseur', 'superviseurs')}`,
+        removed.map((entry) => memberLine(entry.userId, interaction.guild.members.cache.get(entry.userId)?.displayName ?? entry.name)),
+      );
+    }
   }
   return updateSupervisorPanel(interaction);
 }

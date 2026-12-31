@@ -12,11 +12,13 @@ const {
   replacePdsImage,
   scheduleRenumber,
 } = require('../atm/pds');
-const { findSession, getEmployeeIds } = require('../atm/service');
+const { findSession, getEmployeeIds, sessionUrl } = require('../atm/service');
 const { STANDALONE_MAX_AGENTS, buildPdsEditModal, getStandaloneAgents } = require('../atm/sessionModals');
 const { PRIORITY, enqueue } = require('../utils/queue');
 const { ephemeralText, textMessage } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
+const { logChange } = require('../utils/logs');
+const { toUnix } = require('../utils/date');
 const EMOJI = require('../emoji');
 
 /** Message de refus : qui peut gérer cette PDS. */
@@ -99,6 +101,10 @@ async function handlePdsDeleteButton(interaction, [id]) {
   if (!deleted) return interaction.update(textMessage(`${EMOJI.INFO} Cette PDS a déjà été supprimée.`));
   await interaction.deferUpdate();
   logAction('BDD', `Suppression dans Session-ATM-PDS : PDS ${deleted._id} (n°${deleted.number}) par ${who(interaction)}`);
+  logChange(interaction, `a supprimé la PDS n°${String(deleted.number).padStart(2, '0')}`, [
+    session ? `> **Session :** ${sessionUrl(session)}` : '> **Remplissage unique sans session**',
+    ...(deleted.createdAt ? [`> **Postée le :** <t:${toUnix(deleted.createdAt)}:f> par <@${deleted.createdBy}>`] : []),
+  ]);
   await deletePdsContent(interaction.client, deleted);
   // Les PDS suivantes du même jour prennent le numéro libéré (priorité 4).
   scheduleRenumber(interaction.client, deleted);

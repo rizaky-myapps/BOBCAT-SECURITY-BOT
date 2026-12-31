@@ -39,6 +39,7 @@ const { HOUR, clockAfter, clockNear, formatClock, formatDuration, parseClock } =
 const { toUnix } = require('../utils/date');
 const { ephemeralText, separator, textMessage } = require('../utils/v2');
 const { logAction, who } = require('../utils/logger');
+const { detail, logChange } = require('../utils/logs');
 const { PRIORITY, enqueue } = require('../utils/queue');
 const EMOJI = require('../emoji');
 
@@ -143,11 +144,18 @@ const track = (patrol, interaction, text) => patrol.history.push({ at: new Date(
 
 const VERSION_ERROR = `${EMOJI.ERREUR} La patrouille vient d'être modifiée par un autre agent : réessaie.`;
 
+/** Lien du message de la patrouille (ligne de log), ou null. */
+const patrolLink = (patrol) =>
+  patrol.channelId && patrol.messageId
+    ? `> **Patrouille :** https://discord.com/channels/${patrol.guildId}/${patrol.channelId}/${patrol.messageId}`
+    : null;
+
 /**
  * Enregistre la patrouille (et l'action dans l'historique), puis met à jour son message. Action faite depuis un
- * message éphémère (confirmation, rappel) : ce message affiche `done`.
+ * message éphémère (confirmation, rappel) : ce message affiche `done`. `log` : action envoyée dans le salon des logs.
+ * @param {{ text: string, done: string, log?: { action: string, details?: string[] } }} options
  */
-async function savePatrol(interaction, patrol, { text, done }) {
+async function savePatrol(interaction, patrol, { text, done, log }) {
   track(patrol, interaction, text);
   try {
     await patrol.save();
@@ -156,6 +164,7 @@ async function savePatrol(interaction, patrol, { text, done }) {
     return reply(interaction, VERSION_ERROR);
   }
   logAction('Patrouille', `${patrol.name} : ${who(interaction)} ${text.replace(/\*\*|`/g, '')}`);
+  if (log) logChange(interaction, log.action, [...(log.details ?? []), patrolLink(patrol)].filter(Boolean));
   if (fromPatrolMessage(interaction, patrol)) return interaction.update(renderPatrolMessage(interaction.guild, patrol));
   await refreshPatrolMessage(interaction, patrol);
   const message = textMessage(`${EMOJI.SUCCES} ${done}`);
@@ -422,6 +431,7 @@ const visitRange = (visit) => `\`${formatClock(visit.arrivedAt)}\` → \`${forma
 async function handleFixButton(interaction, [id]) {
   const patrol = await loadPatrol(interaction, id, 'fix');
   if (!patrol) return;
+  if (currentVisit(patrol)) return reply(interaction, IN_PLACE);
   const done = patrol.visits.map((visit, index) => ({ visit, index })).filter(({ visit }) => visit.leftAt).slice(-25);
   if (!done.length) return reply(interaction, `${EMOJI.ERREUR} Aucun lieu terminé à modifier.`);
   const select = new StringSelectMenuBuilder()
@@ -498,6 +508,15 @@ async function handleFixModal(interaction, [id, index, arrivedUnix]) {
   return savePatrol(interaction, patrol, {
     text: `a modifié le lieu terminé **${visit.name}** : ${before} devient ${after}${reason ? ` — raison du dépassement : ${reason}` : ''}`,
     done: `Lieu **${visit.name}** modifié : ${after}.`,
+    log: {
+      action: `a modifié un lieu terminé de la patrouille **${patrol.name}**`,
+      details: [
+        `> **Lieu :** ${visit.emoji ? `${visit.emoji} ` : ''}**${visit.name}**`,
+        `> **Avant :** ${before}`,
+        `> **Après :** ${after}`,
+        ...(reason ? [detail('Raison du dépassement', reason)] : []),
+      ],
+    },
   });
 }
 
@@ -546,6 +565,7 @@ async function handleCancelConfirm(interaction, [id]) {
     }
   }
   logAction('Patrouille', `${patrol.name} annulée par ${who(interaction)} : message supprimé`);
+  logChange(interaction, `a annulé la patrouille **${patrol.name}**`, [`> **Lancée le :** <t:${toUnix(patrol.startedAt)}:f> par <@${patrol.creatorId}>`]);
   return interaction.update(textMessage(`${EMOJI.SUPPRESSION} Patrouille **${patrol.name}** annulée : son message a été supprimé.`));
 }
 
@@ -608,6 +628,7 @@ async function reopenPatrol(interaction, id) {
   return savePatrol(interaction, patrol, {
     text: 'a réouvert la patrouille',
     done: `Patrouille **${patrol.name}** réouverte : ses boutons de gestion sont de nouveau affichés.`,
+    log: { action: `a réouvert la patrouille **${patrol.name}**` },
   });
 }
 
@@ -632,6 +653,12 @@ async function handleGrantConfirm(interaction, [id, action]) {
       return reply(interaction, VERSION_ERROR);
     }
     logAction('Patrouille', `${patrol.name} : ${who(interaction)} (direction) peut maintenant la gérer`);
+    const own = await findOwnOpenPatrol(patrol, interaction.user.id);
+    logChange(
+      interaction,
+      `a pris la gestion de la patrouille **${patrol.name}** (direction)`,
+      [own ? `> **Patrouille en cours de ce membre :** **${own.name}**` : null, patrolLink(patrol)].filter(Boolean),
+    );
   }
   const handler = GRANT_ACTIONS[action];
   if (handler) return handler(interaction, [id]);

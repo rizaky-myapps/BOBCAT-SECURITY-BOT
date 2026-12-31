@@ -66,17 +66,19 @@ const gap = () => new SeparatorBuilder().setDivider(false).setSpacing(SeparatorS
  * Boutons de gestion de la patrouille en cours (null une fois terminée) :
  * - sur un lieu : « Quitter le lieu », « Modifier le lieu en cours » ;
  * - sinon : « Ajouter un lieu » ;
- * - « Modifier un lieu terminé » dès qu'un lieu a été quitté (erreur sur une heure) ;
+ * - « Modifier un lieu terminé » dès qu'un lieu a été quitté (erreur sur une heure), seulement hors lieu en cours
+ *   (pour ne pas le confondre avec « Modifier le lieu en cours ») ;
  * - « Annuler la patrouille » (aucune entreprise) ou « Terminer la patrouille ».
  */
 function patrolButtons(patrol) {
   if (patrol.status !== 'in_progress') return null;
   const id = String(patrol._id);
   const button = (action, style, label) => new ButtonBuilder().setCustomId(`patrouille:${action}:${id}`).setStyle(style).setLabel(label);
-  const buttons = currentVisit(patrol)
+  const inPlace = Boolean(currentVisit(patrol));
+  const buttons = inPlace
     ? [button('leave', ButtonStyle.Primary, 'Quitter le lieu'), button('edit', ButtonStyle.Secondary, 'Modifier le lieu en cours')]
     : [button('add', ButtonStyle.Success, 'Ajouter un lieu')];
-  if (patrol.visits.some((visit) => visit.leftAt)) buttons.push(button('fix', ButtonStyle.Secondary, 'Modifier un lieu terminé'));
+  if (!inPlace && patrol.visits.some((visit) => visit.leftAt)) buttons.push(button('fix', ButtonStyle.Secondary, 'Modifier un lieu terminé'));
   buttons.push(
     patrol.visits.length ? button('end', ButtonStyle.Danger, 'Terminer la patrouille') : button('cancel', ButtonStyle.Danger, 'Annuler la patrouille'),
   );
