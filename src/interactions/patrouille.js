@@ -1,19 +1,28 @@
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, MessageFlags, TextDisplayBuilder } = require('discord.js');
+const {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ContainerBuilder,
+  MessageFlags,
+  StringSelectMenuBuilder,
+  TextDisplayBuilder,
+} = require('discord.js');
 const { isValidObjectId } = require('mongoose');
 const Patrol = require('../models/Patrol');
 const PatrolPlace = require('../models/PatrolPlace');
 const { config } = require('../config');
 const { hasRole } = require('../atm/service');
-const { sortPlaces } = require('../gestion/places');
+const { isEmoji, sortPlaces } = require('../gestion/places');
 const { AGENT_LIST_IDS } = require('../patrouille/agents');
 const { currentVisit, fetchPatrolChannel, renderPatrolMessage } = require('../patrouille/message');
-const { NAME_FIELD, PATROL_NAMES, getUsedPatrolNames } = require('../patrouille/modal');
+const { MAX_PATROL_AGENTS, NAME_FIELD, PATROL_NAMES, getUsedPatrolNames } = require('../patrouille/modal');
 const {
   ARRIVAL_FIELD,
   DEPARTURE_FIELD,
   REASON_FIELD,
   REASON_REQUIRED_AFTER_MINUTES,
   VISIT_LIMIT_MINUTES,
+  buildFixModal,
   buildLeaveModal,
   buildPlaceModal,
   buildReasonModal,
@@ -46,6 +55,11 @@ async function handlePatrolModal(interaction) {
   const agents = [...new Set(AGENT_LIST_IDS.filter((id) => fields.fields.has(id)).flatMap((id) => fields.getStringSelectValues(id)))].filter(
     (userId) => userId !== interaction.user.id,
   );
+  if (agents.length > MAX_PATROL_AGENTS) {
+    return interaction.reply(
+      ephemeralText(`${EMOJI.ERREUR} ${MAX_PATROL_AGENTS} agents maximum par patrouille (4 avec toi) : tu en as sélectionné ${agents.length}.`),
+    );
+  }
 
   // La patrouille attend son tour dans la file des actions (priorité 2) : réponse différée.
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -166,7 +180,7 @@ function statusError(patrol, expected) {
 
 /**
  * Charge la patrouille pour une action ; répond à l'utilisateur (et renvoie null) si elle n'est pas possible.
- * @param {'add'|'edit'|'leave'|'cancel'|'end'|'reopen'} action Action refaite si la direction confirme vouloir gérer la patrouille.
+ * @param {'add'|'edit'|'leave'|'fix'|'cancel'|'end'|'reopen'} action Action refaite si la direction confirme vouloir gérer la patrouille.
  */
 async function loadPatrol(interaction, id, action, { status = 'in_progress' } = {}) {
   const patrol = isValidObjectId(id) ? await Patrol.findById(id) : null;
@@ -382,6 +396,96 @@ async function handleReasonModal(interaction, [id, arrivedUnix, leftUnix]) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Modifier un lieu terminé (erreur sur une heure)                     */
+/* ------------------------------------------------------------------ */
+
+/** Plage d'un lieu : « 19h10 → 19h50 (40 min) ». */
+const visitRange = (visit) => `\`${formatClock(visit.arrivedAt)}\` → \`${formatClock(visit.leftAt)}\` (${formatDuration(visit.leftAt - visit.arrivedAt)})`;
+
+/** « Modifier un lieu terminé » : choix du lieu (les 25 derniers lieux quittés). */
+async function handleFixButton(interaction, [id]) {
+  const patrol = await loadPatrol(interaction, id, 'fix');
+  if (!patrol) return;
+  const done = patrol.visits.map((visit, index) => ({ visit, index })).filter(({ visit }) => visit.leftAt).slice(-25);
+  if (!done.length) return reply(interaction, `${EMOJI.ERREUR} Aucun lieu terminé à modifier.`);
+  const select = new StringSelectMenuBuilder()
+    .setCustomId(`patrouille:fixpick:${id}`)
+    .setPlaceholder('Sélectionne le lieu à modifier')
+    .addOptions(
+      done.map(({ visit, index }) => {
+        const option = {
+          label: visit.name.slice(0, 100),
+          description: visitRange(visit).replace(/`/g, ''),
+          value: `${index}:${toUnix(visit.arrivedAt)}`,
+        };
+        if (visit.emoji && isEmoji(visit.emoji)) option.emoji = visit.emoji;
+        return option;
+      }),
+    );
+  const container = new ContainerBuilder()
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent('## Modifier un lieu terminé\nChoisis le lieu dont tu veux corriger les heures.'))
+    .addActionRowComponents(new ActionRowBuilder().addComponents(select));
+  return prompt(interaction, patrol, { flags: MessageFlags.IsComponentsV2, components: [separator(), container, separator()], allowedMentions: { parse: [] } });
+}
+
+/** Lieu terminé choisi, s'il n'a pas changé entre-temps ; répond à l'utilisateur (et renvoie null) sinon. */
+async function loadFixVisit(interaction, id, index, arrivedUnix) {
+  const patrol = await loadPatrol(interaction, id, 'fix');
+  if (!patrol) return null;
+  const visit = patrol.visits[Number(index)];
+  if (!visit?.leftAt || String(toUnix(visit.arrivedAt)) !== arrivedUnix) {
+    await reply(interaction, `${EMOJI.ERREUR} Ce lieu a été modifié entre-temps : recommence avec « Modifier un lieu terminé ».`);
+    return null;
+  }
+  return { patrol, visit };
+}
+
+/** Lieu choisi : modal avec ses heures d'arrivée et de départ et sa raison du dépassement, déjà remplies. */
+async function handleFixPick(interaction, [id]) {
+  const [index, arrivedUnix] = interaction.values[0].split(':');
+  const loaded = await loadFixVisit(interaction, id, index, arrivedUnix);
+  if (!loaded) return;
+  const { visit } = loaded;
+  return interaction.showModal(
+    buildFixModal({
+      customId: `patrouille:fixsub:${id}:${index}:${arrivedUnix}`,
+      visit,
+      arrival: formatClock(visit.arrivedAt),
+      departure: formatClock(visit.leftAt),
+    }),
+  );
+}
+
+/** Nouvelles heures du lieu terminé : temps passé recalculé ; raison obligatoire au-delà de 35 minutes. */
+async function handleFixModal(interaction, [id, index, arrivedUnix]) {
+  const loaded = await loadFixVisit(interaction, id, index, arrivedUnix);
+  if (!loaded) return;
+  const { patrol, visit } = loaded;
+  const arrivalClock = parseClock(interaction.fields.getTextInputValue(ARRIVAL_FIELD));
+  const departureClock = parseClock(interaction.fields.getTextInputValue(DEPARTURE_FIELD));
+  if (!arrivalClock || !departureClock) return reply(interaction, `${EMOJI.ERREUR} Heure invalide : écris-la comme \`19h05\`.`);
+  const arrivedAt = clockNear(arrivalClock, visit.arrivedAt);
+  const leftAt = clockAfter(departureClock, arrivedAt);
+  if (leftAt - arrivedAt > 12 * HOUR) {
+    return reply(interaction, `${EMOJI.ERREUR} L'heure de départ (\`${formatClock(leftAt)}\`) est avant l'heure d'arrivée (\`${formatClock(arrivedAt)}\`).`);
+  }
+  const reason = interaction.fields.getTextInputValue(REASON_FIELD)?.trim() || null;
+  if (leftAt - arrivedAt > REASON_REQUIRED_AFTER_MINUTES * 60000 && !reason) {
+    return reply(
+      interaction,
+      `${EMOJI.ERREUR} La patrouille est restée **${formatDuration(leftAt - arrivedAt)}** sur **${visit.name}** : indique la raison du dépassement des ${VISIT_LIMIT_MINUTES} minutes.`,
+    );
+  }
+  const before = visitRange(visit);
+  Object.assign(visit, { arrivedAt, leftAt, reason });
+  const after = visitRange(visit);
+  return savePatrol(interaction, patrol, {
+    text: `a modifié le lieu terminé **${visit.name}** : ${before} devient ${after}${reason ? ` — raison du dépassement : ${reason}` : ''}`,
+    done: `Lieu **${visit.name}** modifié : ${after}.`,
+  });
+}
+
+/* ------------------------------------------------------------------ */
 /* Annuler / terminer / réouvrir                                       */
 /* ------------------------------------------------------------------ */
 
@@ -558,6 +662,7 @@ const GRANT_ACTIONS = {
   add: handleAddPlaceButton,
   edit: handleEditPlaceButton,
   leave: handleLeavePlaceButton,
+  fix: handleFixButton,
   cancel: handleCancelButton,
   end: handleEndButton,
   reopen: (interaction, [id]) => reopenPatrol(interaction, id),
@@ -573,6 +678,9 @@ module.exports = {
   handleLeavePlaceModal,
   handleReasonButton,
   handleReasonModal,
+  handleFixButton,
+  handleFixPick,
+  handleFixModal,
   handleCancelButton,
   handleCancelConfirm,
   handleCancelAbort,

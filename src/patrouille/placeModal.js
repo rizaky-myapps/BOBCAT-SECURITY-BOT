@@ -67,6 +67,30 @@ function buildLeaveModal({ customId, placeName, departure }) {
     );
 }
 
+/**
+ * Modal « Modifier un lieu terminé » : heures d'arrivée et de départ, raison du dépassement (déjà remplies).
+ * @param {{ customId: string, visit: { name: string, reason?: string|null }, arrival: string, departure: string }} params
+ */
+function buildFixModal({ customId, visit, arrival, departure }) {
+  const reason = new TextInputBuilder().setCustomId(REASON_FIELD).setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(500);
+  if (visit.reason) reason.setValue(visit.reason);
+  return new ModalBuilder()
+    .setCustomId(customId)
+    .setTitle(`Modifier : ${visit.name}`.slice(0, 45))
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel("Heure d'arrivée")
+        .setTextInputComponent(new TextInputBuilder().setCustomId(ARRIVAL_FIELD).setStyle(TextInputStyle.Short).setMaxLength(8).setValue(arrival)),
+      new LabelBuilder()
+        .setLabel('Heure de départ')
+        .setTextInputComponent(new TextInputBuilder().setCustomId(DEPARTURE_FIELD).setStyle(TextInputStyle.Short).setMaxLength(8).setValue(departure)),
+      new LabelBuilder()
+        .setLabel(`Raison du dépassement des ${VISIT_LIMIT_MINUTES} minutes`)
+        .setDescription(`À remplir si tu es resté plus de ${VISIT_LIMIT_MINUTES} minutes sur le lieu.`)
+        .setTextInputComponent(reason),
+    );
+}
+
 /** Modal « Indiquer la raison du dépassement » : seulement la raison (le départ a déjà été saisi). */
 function buildReasonModal({ customId, placeName, spent }) {
   return new ModalBuilder()
@@ -81,6 +105,7 @@ function buildReasonModal({ customId, placeName, spent }) {
 }
 
 module.exports = {
+  buildFixModal,
   REASON_REQUIRED_AFTER_MINUTES,
   buildReasonModal,
   ARRIVAL_FIELD,

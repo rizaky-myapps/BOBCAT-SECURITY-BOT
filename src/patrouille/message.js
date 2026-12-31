@@ -4,6 +4,7 @@ const {
   ButtonStyle,
   ContainerBuilder,
   MessageFlags,
+  SectionBuilder,
   SeparatorBuilder,
   SeparatorSpacingSize,
   TextDisplayBuilder,
@@ -58,38 +59,42 @@ function visitLines(visit) {
 const gap = () => new SeparatorBuilder().setDivider(false).setSpacing(SeparatorSpacingSize.Small);
 
 /**
- * Boutons de la patrouille :
- * - sur un lieu : « Quitter le lieu », « Modifier le lieu en cours », « Terminer la patrouille » ;
- * - sinon : « Ajouter un lieu », puis « Annuler la patrouille » (aucune entreprise) ou « Terminer la patrouille » ;
- * - toujours, même terminée : 👁️ (détails de tout ce qui a été fait).
+ * Boutons de gestion de la patrouille en cours (null une fois terminée) :
+ * - sur un lieu : « Quitter le lieu », « Modifier le lieu en cours » ;
+ * - sinon : « Ajouter un lieu » ;
+ * - « Modifier un lieu terminé » dès qu'un lieu a été quitté (erreur sur une heure) ;
+ * - « Annuler la patrouille » (aucune entreprise) ou « Terminer la patrouille ».
  */
 function patrolButtons(patrol) {
+  if (patrol.status !== 'in_progress') return null;
   const id = String(patrol._id);
   const button = (action, style, label) => new ButtonBuilder().setCustomId(`patrouille:${action}:${id}`).setStyle(style).setLabel(label);
-  const details = new ButtonBuilder()
-    .setCustomId(`patrouille:details:${id}`)
-    .setStyle(ButtonStyle.Secondary)
-    .setEmoji(EMOJI.BOUTON_DETAILS_PATROUILLE);
-  if (patrol.status !== 'in_progress') return new ActionRowBuilder().addComponents(details);
-  const end = patrol.visits.length
-    ? button('end', ButtonStyle.Danger, 'Terminer la patrouille')
-    : button('cancel', ButtonStyle.Danger, 'Annuler la patrouille');
   const buttons = currentVisit(patrol)
-    ? [button('leave', ButtonStyle.Primary, 'Quitter le lieu'), button('edit', ButtonStyle.Secondary, 'Modifier le lieu en cours'), end]
-    : [button('add', ButtonStyle.Success, 'Ajouter un lieu'), end];
-  return new ActionRowBuilder().addComponents(...buttons, details);
+    ? [button('leave', ButtonStyle.Primary, 'Quitter le lieu'), button('edit', ButtonStyle.Secondary, 'Modifier le lieu en cours')]
+    : [button('add', ButtonStyle.Success, 'Ajouter un lieu')];
+  if (patrol.visits.some((visit) => visit.leftAt)) buttons.push(button('fix', ButtonStyle.Secondary, 'Modifier un lieu terminé'));
+  buttons.push(
+    patrol.visits.length ? button('end', ButtonStyle.Danger, 'Terminer la patrouille') : button('cancel', ButtonStyle.Danger, 'Annuler la patrouille'),
+  );
+  return new ActionRowBuilder().addComponents(buttons);
 }
 
 /**
  * Message de la patrouille dans le salon PDS patrouille : nom, date, début / fin, agents présents (celui qui a
- * lancé la patrouille en premier), entreprises visitées, boutons de gestion tant qu'elle est en cours, et 👁️.
+ * lancé la patrouille en premier), entreprises visitées, 👁️ (historique) et, tant qu'elle est en cours, ses boutons de gestion.
  */
 function renderPatrolMessage(guild, patrol) {
   const others = patrol.agents.filter((userId) => userId !== patrol.creatorId).sort((a, b) => rank(guild, a) - rank(guild, b));
   const agents = [patrol.creatorId, ...others];
 
-  const container = new ContainerBuilder()
+  // 👁️ (historique) en haut à droite, en face du nom de la patrouille ; même une fois terminée.
+  const title = new SectionBuilder()
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# PATROUILLE - ${patrol.name}`))
+    .setButtonAccessory(
+      new ButtonBuilder().setCustomId(`patrouille:details:${patrol._id}`).setStyle(ButtonStyle.Secondary).setEmoji(EMOJI.BOUTON_DETAILS_PATROUILLE),
+    );
+  const container = new ContainerBuilder()
+    .addSectionComponents(title)
     .addSeparatorComponents(gap())
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
@@ -114,7 +119,8 @@ function renderPatrolMessage(guild, patrol) {
       ),
     );
 
-  const components = [separator(), container, new ContainerBuilder().addActionRowComponents(patrolButtons(patrol)), separator()];
+  const row = patrolButtons(patrol);
+  const components = [separator(), container, ...(row ? [new ContainerBuilder().addActionRowComponents(row)] : []), separator()];
   return { flags: MessageFlags.IsComponentsV2, components, allowedMentions: { parse: [] } };
 }
 
