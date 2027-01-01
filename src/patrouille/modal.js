@@ -1,4 +1,4 @@
-const { LabelBuilder, ModalBuilder, StringSelectMenuBuilder } = require('discord.js');
+const { LabelBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
 
 /** Noms de patrouille : de MIKE à ZULU, sauf SIERRA et UNIFORM. */
 const PATROL_NAMES = ['MIKE', 'NOVEMBER', 'OSCAR', 'PAPA', 'QUEBEC', 'ROMEO', 'TANGO', 'VICTOR', 'WHISKEY', 'X-RAY', 'YANKEE', 'ZULU'];
@@ -6,18 +6,16 @@ const PATROL_NAMES = ['MIKE', 'NOVEMBER', 'OSCAR', 'PAPA', 'QUEBEC', 'ROMEO', 'T
 /** Agents choisis au maximum, en plus de celui qui lance la patrouille (4 au total). */
 const MAX_PATROL_AGENTS = 3;
 
-/** Identifiant du champ « Nom de la patrouille ». */
+/** Identifiants des champs « Nom de la patrouille » et « Matricules des agents présents ». */
 const NAME_FIELD = 'nom';
-
-const truncate = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const AGENTS_FIELD = 'matricules';
 
 /**
  * Modal de /patrouille : nom de la patrouille (seulement ceux qui ne sont pas déjà utilisés par une patrouille en
- * cours), puis la ou les listes d'agents (une liste vide n'est pas affichée).
- * @param {ReturnType<import('./agents').getAgentLists>} lists
+ * cours), puis les matricules des agents présents (le bot les retrouve grâce à leur pseudo de serveur).
  * @param {string[]} names Noms disponibles
  */
-function buildPatrolModal(lists, names = PATROL_NAMES) {
+function buildPatrolModal(names = PATROL_NAMES) {
   const modal = new ModalBuilder()
     .setCustomId('patrouille:sub')
     .setTitle('Patrouille')
@@ -32,28 +30,19 @@ function buildPatrolModal(lists, names = PATROL_NAMES) {
         ),
     );
 
-  const shown = lists.filter((item) => item.agents.length);
-  shown.forEach((list, i) => {
-    const label = new LabelBuilder()
-      .setLabel(list.label)
-      .setStringSelectMenuComponent(
-        new StringSelectMenuBuilder()
-          .setCustomId(list.id)
-          .setPlaceholder('Sélectionne les agents')
-          .setRequired(false)
-          .setMinValues(0)
-          .setMaxValues(Math.min(MAX_PATROL_AGENTS, list.agents.length))
-          .addOptions(list.agents.map((agent) => ({ label: truncate(agent.name, 100), value: agent.id }))),
-      );
-    if (i === 0) {
-      label.setDescription(
-        shown.length > 1
-          ? `${MAX_PATROL_AGENTS} agents maximum au total (4 avec toi). Si tu ne sélectionnes personne, tu pars seul.`
-          : `${MAX_PATROL_AGENTS} agents maximum (4 avec toi). Si tu ne sélectionnes personne, tu pars seul en patrouille.`,
-      );
-    }
-    modal.addLabelComponents(label);
-  });
+  modal.addLabelComponents(
+    new LabelBuilder()
+      .setLabel('Matricules des agents présents :')
+      .setDescription(`${MAX_PATROL_AGENTS} agents maximum (4 avec toi), séparés par une virgule. Vide = tu pars seul en patrouille.`)
+      .setTextInputComponent(
+        new TextInputBuilder()
+          .setCustomId(AGENTS_FIELD)
+          .setStyle(TextInputStyle.Short)
+          .setPlaceholder('Ex. : 22, 07, 14')
+          .setMaxLength(40)
+          .setRequired(false),
+      ),
+  );
   return modal;
 }
 
@@ -97,4 +86,4 @@ function busyAgentsMessage(byMember, userIds) {
   ].join('\n');
 }
 
-module.exports = { MAX_PATROL_AGENTS, PATROL_NAMES, NAME_FIELD, buildPatrolModal, busyAgentsMessage, getOpenPatrolsByMember, getUsedPatrolNames };
+module.exports = { AGENTS_FIELD, MAX_PATROL_AGENTS, PATROL_NAMES, NAME_FIELD, buildPatrolModal, busyAgentsMessage, getOpenPatrolsByMember, getUsedPatrolNames };

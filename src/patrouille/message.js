@@ -28,7 +28,7 @@ async function fetchPatrolChannel(client) {
   return channel;
 }
 
-/** Ordre des agents : le 69 en premier, puis par matricule (comme dans le modal). */
+/** Ordre des agents : le 69 en premier, puis par matricule. */
 const rank = (guild, userId) => {
   const member = guild.members.cache.get(userId);
   const matricule = member ? getMatricule(member) : null;
@@ -36,10 +36,10 @@ const rank = (guild, userId) => {
   return matricule === 69 ? 1 : matricule;
 };
 
-/** Agent présent : « [[22] • Yvick Waler](lien du profil) », à défaut sa mention. */
+/** Agent présent : « [22] • Yvick Waler ||@mention|| » (pseudo de serveur, puis sa mention cachée). */
 const agentLine = (guild, userId) => {
   const member = guild.members.cache.get(userId);
-  return member ? `> - [${formatAgentName(member.displayName)}](https://discord.com/users/${userId})` : `> - <@${userId}>`;
+  return member ? `> - ${formatAgentName(member.displayName)} ||<@${userId}>||` : `> - ||<@${userId}>||`;
 };
 
 /** Lieu en cours (pas encore quitté), ou null. */

@@ -14,9 +14,10 @@ const PatrolPlace = require('../models/PatrolPlace');
 const { config } = require('../config');
 const { hasRole } = require('../atm/service');
 const { isEmoji, sortPlaces } = require('../gestion/places');
-const { AGENT_LIST_IDS } = require('../patrouille/agents');
+const { findAgentsByMatricule, formatMatricule, getMatricule, parseMatricules } = require('../patrouille/agents');
 const { currentVisit, fetchPatrolChannel, renderPatrolMessage } = require('../patrouille/message');
 const {
+  AGENTS_FIELD,
   MAX_PATROL_AGENTS,
   NAME_FIELD,
   PATROL_NAMES,
@@ -52,6 +53,34 @@ const OVERRUN_COLOR = 0xed4245;
 /* ------------------------------------------------------------------ */
 
 /** Validation du modal /patrouille : message de la patrouille dans le salon PDS patrouille. */
+/**
+ * Agents présents d'après les matricules écrits dans le modal (pseudo de serveur « [22] • Yvick Waler »), sans
+ * celui qui lance la patrouille → { agents } ou { error }.
+ */
+function readAgents(interaction) {
+  const text = interaction.fields.fields.get(AGENTS_FIELD)?.value ?? '';
+  const own = interaction.member ? getMatricule(interaction.member) : null;
+  const matricules = parseMatricules(text).filter((matricule) => matricule !== own);
+  if (!matricules.length && /[^\s,;.\-/]/.test(text) && !/\d/.test(text)) {
+    return { error: 'Écris les matricules des agents en chiffres, par exemple `22, 07, 14`.' };
+  }
+  if (matricules.length > MAX_PATROL_AGENTS) {
+    return { error: `${MAX_PATROL_AGENTS} agents maximum par patrouille (4 avec toi) : tu as écrit ${matricules.length} matricules.` };
+  }
+  const { found, missing, duplicates } = findAgentsByMatricule(interaction.guild, matricules);
+  const list = (values) => values.map((matricule) => `**${formatMatricule(matricule)}**`).join(', ');
+  if (missing.length === 1) return { error: `Aucun employé n'a le matricule ${list(missing)} dans son pseudo de serveur.` };
+  if (missing.length) return { error: `Aucun employé n'a ces matricules dans son pseudo de serveur : ${list(missing)}.` };
+  if (duplicates.size) {
+    return {
+      error: [...duplicates]
+        .map(([matricule, members]) => `Plusieurs employés ont le matricule ${list([matricule])} : ${members.map((m) => `<@${m.id}>`).join(', ')}.`)
+        .join('\n'),
+    };
+  }
+  return { agents: [...found.values()].map((member) => member.id).filter((userId) => userId !== interaction.user.id) };
+}
+
 async function handlePatrolModal(interaction) {
   const { fields } = interaction;
   const [name] = fields.getStringSelectValues(NAME_FIELD);
@@ -61,14 +90,8 @@ async function handlePatrolModal(interaction) {
     return interaction.reply(ephemeralText(`${EMOJI.ERREUR} La patrouille **${name}** est déjà en cours : relance /patrouille et choisis un autre nom.`));
   }
 
-  const agents = [...new Set(AGENT_LIST_IDS.filter((id) => fields.fields.has(id)).flatMap((id) => fields.getStringSelectValues(id)))].filter(
-    (userId) => userId !== interaction.user.id,
-  );
-  if (agents.length > MAX_PATROL_AGENTS) {
-    return interaction.reply(
-      ephemeralText(`${EMOJI.ERREUR} ${MAX_PATROL_AGENTS} agents maximum par patrouille (4 avec toi) : tu en as sélectionné ${agents.length}.`),
-    );
-  }
+  const { agents, error } = readAgents(interaction);
+  if (error) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} ${error}\nLa patrouille n'a pas été lancée.`));
   // Un agent ne peut être que sur une patrouille ouverte à la fois.
   const byMember = await getOpenPatrolsByMember(interaction.guildId);
   const own = byMember.get(interaction.user.id);
@@ -365,29 +388,39 @@ async function handleLeavePlaceModal(interaction, [id]) {
   const reason = interaction.fields.getTextInputValue(REASON_FIELD)?.trim() || null;
   const spent = leftAt - visit.arrivedAt;
   if (spent > REASON_REQUIRED_AFTER_MINUTES * 60000 && !reason) {
-    const container = new ContainerBuilder()
-      .setAccentColor(OVERRUN_COLOR)
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
+    return interaction.reply(
+      ephemeral(
+        overrunMessage(
           `La patrouille est restée **${formatDuration(spent)}** sur **${visit.name}** (départ \`${formatClock(leftAt)}\`) : indique la raison du dépassement des ${VISIT_LIMIT_MINUTES} minutes.`,
+          `patrouille:reason:${id}:${toUnix(visit.arrivedAt)}:${toUnix(leftAt)}`,
         ),
-      )
-      .addActionRowComponents(
-        new ActionRowBuilder().addComponents(
-          new ButtonBuilder()
-            .setCustomId(`patrouille:reason:${id}:${toUnix(visit.arrivedAt)}:${toUnix(leftAt)}`)
-            .setStyle(ButtonStyle.Primary)
-            .setLabel('Indiquer la raison du dépassement'),
-        ),
-      );
-    return interaction.reply({
-      flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
-      components: [separator(), container, separator()],
-      allowedMentions: { parse: [] },
-    });
+      ),
+    );
   }
   return leave(interaction, patrol, visit, leftAt, reason);
 }
+
+/**
+ * Message (bandeau rouge) quand le temps passé sur un lieu dépasse la limite sans raison : bouton pour l'indiquer.
+ * @param {string} content
+ * @param {string} customId Bouton « Indiquer la raison du dépassement ».
+ */
+const overrunMessage = (content, customId) => ({
+  flags: MessageFlags.IsComponentsV2,
+  components: [
+    separator(),
+    new ContainerBuilder()
+      .setAccentColor(OVERRUN_COLOR)
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(content))
+      .addActionRowComponents(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId(customId).setStyle(ButtonStyle.Primary).setLabel('Indiquer la raison du dépassement'),
+        ),
+      ),
+    separator(),
+  ],
+  allowedMentions: { parse: [] },
+});
 
 /**
  * Lieu en cours encore celui pour lequel le départ a été saisi (bouton « Indiquer la raison du dépassement ») ;
@@ -500,11 +533,21 @@ async function handleFixModal(interaction, [id, index, arrivedUnix]) {
   }
   const reason = interaction.fields.getTextInputValue(REASON_FIELD)?.trim() || null;
   if (leftAt - arrivedAt > REASON_REQUIRED_AFTER_MINUTES * 60000 && !reason) {
-    return reply(
+    // Comme pour « Quitter le lieu » : bouton pour indiquer la raison, les heures saisies sont gardées.
+    return prompt(
       interaction,
-      `${EMOJI.ERREUR} La patrouille est restée **${formatDuration(leftAt - arrivedAt)}** sur **${visit.name}** : indique la raison du dépassement des ${VISIT_LIMIT_MINUTES} minutes.`,
+      patrol,
+      overrunMessage(
+        `La patrouille est restée **${formatDuration(leftAt - arrivedAt)}** sur **${visit.name}** (\`${formatClock(arrivedAt)}\` → \`${formatClock(leftAt)}\`) : indique la raison du dépassement des ${VISIT_LIMIT_MINUTES} minutes.`,
+        `patrouille:fixreason:${id}:${index}:${arrivedUnix}:${toUnix(arrivedAt)}:${toUnix(leftAt)}`,
+      ),
     );
   }
+  return applyFix(interaction, patrol, visit, arrivedAt, leftAt, reason);
+}
+
+/** Heures (et raison) du lieu terminé enregistrées, message de la patrouille mis à jour. */
+function applyFix(interaction, patrol, visit, arrivedAt, leftAt, reason) {
   const before = visitRange(visit);
   Object.assign(visit, { arrivedAt, leftAt, reason });
   const after = visitRange(visit);
@@ -512,6 +555,30 @@ async function handleFixModal(interaction, [id, index, arrivedUnix]) {
     text: `a modifié le lieu terminé **${visit.name}** : ${before} devient ${after}${reason ? ` — raison du dépassement : ${reason}` : ''}`,
     done: `Lieu **${visit.name}** modifié : ${after}.`,
   });
+}
+
+/** « Indiquer la raison du dépassement » (lieu terminé modifié) : modal avec seulement la raison. */
+async function handleFixReasonButton(interaction, [id, index, arrivedUnix, newArrivedUnix, newLeftUnix]) {
+  const loaded = await loadFixVisit(interaction, id, index, arrivedUnix);
+  if (!loaded) return;
+  const spent = (Number(newLeftUnix) - Number(newArrivedUnix)) * 1000;
+  return interaction.showModal(
+    buildReasonModal({
+      customId: `patrouille:fixreasonsub:${id}:${index}:${arrivedUnix}:${newArrivedUnix}:${newLeftUnix}`,
+      placeName: loaded.visit.name,
+      spent: formatDuration(spent),
+    }),
+  );
+}
+
+/** Raison indiquée : heures déjà saisies enregistrées avec la raison. */
+async function handleFixReasonModal(interaction, [id, index, arrivedUnix, newArrivedUnix, newLeftUnix]) {
+  const loaded = await loadFixVisit(interaction, id, index, arrivedUnix);
+  if (!loaded) return;
+  const reason = interaction.fields.getTextInputValue(REASON_FIELD)?.trim();
+  if (!reason) return reply(interaction, `${EMOJI.ERREUR} Indique la raison du dépassement.`);
+  const toDate = (unix) => new Date(Number(unix) * 1000);
+  return applyFix(interaction, loaded.patrol, loaded.visit, toDate(newArrivedUnix), toDate(newLeftUnix), reason);
 }
 
 /* ------------------------------------------------------------------ */
@@ -760,6 +827,8 @@ const GRANT_ACTIONS = {
 };
 
 module.exports = {
+  handleFixReasonButton,
+  handleFixReasonModal,
   handleAliveButton,
   handleDeadButton,
   handlePatrolModal,

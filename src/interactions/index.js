@@ -98,6 +98,8 @@ const componentHandlers = {
   'patrouille:fix': patrol.handleFixButton,
   'patrouille:fixpick': patrol.handleFixPick,
   'patrouille:fixsub': patrol.handleFixModal,
+  'patrouille:fixreason': patrol.handleFixReasonButton,
+  'patrouille:fixreasonsub': patrol.handleFixReasonModal,
   'patrouille:cancel': patrol.handleCancelButton,
   'patrouille:cancelyes': patrol.handleCancelConfirm,
   'patrouille:cancelno': patrol.handleCancelAbort,

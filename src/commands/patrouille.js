@@ -1,6 +1,5 @@
 const { InteractionContextType, SlashCommandBuilder } = require('discord.js');
 const { config } = require('../config');
-const { getAgentLists } = require('../patrouille/agents');
 const { PATROL_NAMES, buildPatrolModal, getOpenPatrolsByMember, getUsedPatrolNames } = require('../patrouille/modal');
 const { ephemeralText } = require('../utils/v2');
 const EMOJI = require('../emoji');
@@ -12,8 +11,7 @@ module.exports = {
     .setContexts(InteractionContextType.Guild),
 
   /**
-   * Ouvre le modal : nom de la patrouille (sauf ceux des patrouilles en cours) et agents (employés ayant un
-   * matricule, sauf l'émetteur).
+   * Ouvre le modal : nom de la patrouille (sauf ceux des patrouilles en cours) et matricules des agents présents.
    */
   async execute(interaction) {
     if (!config.roles.employees) {
@@ -34,6 +32,6 @@ module.exports = {
         ephemeralText(`${EMOJI.ERREUR} Tous les noms de patrouille sont utilisés par des patrouilles en cours : termine-en une d'abord.`),
       );
     }
-    return interaction.showModal(buildPatrolModal(getAgentLists(interaction.guild, interaction.user.id), names));
+    return interaction.showModal(buildPatrolModal(names));
   },
 };
