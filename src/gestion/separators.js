@@ -6,6 +6,7 @@ const {
   ContainerBuilder,
   LabelBuilder,
   ModalBuilder,
+  StringSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
 } = require('discord.js');
@@ -18,6 +19,8 @@ const { gestionMessage } = require('./menu');
 const EMOJI = require('../emoji');
 
 const CHANNELS_FIELD = 'salons';
+const KIND_FIELD = 'type';
+const THREAD_FIELD = 'fil';
 const TEXT_FIELD = 'texte';
 const MAX_TEXT_LENGTH = 2000;
 /** Longueur du texte affiché dans le panneau (le texte complet est dans le modal « Choisir le texte »). */
@@ -25,15 +28,6 @@ const PREVIEW_LENGTH = 1500;
 
 /** Texte envoyé chaque dimanche ('' s'il n'est pas encore choisi). */
 const getSeparatorText = async (guildId) => (await SeparatorText.findOne({ guildId }))?.text ?? '';
-
-/** Types proposés : salons textuels et d'annonces, et leurs fils. */
-const SEPARATOR_CHANNEL_TYPES = [
-  ChannelType.GuildText,
-  ChannelType.GuildAnnouncement,
-  ChannelType.PublicThread,
-  ChannelType.PrivateThread,
-  ChannelType.AnnouncementThread,
-];
 
 /** Nom affiché : « salon », ou « salon › fil » pour un fil (l'identifiant si le salon n'existe plus). */
 async function channelName(guild, channelId) {
@@ -142,20 +136,44 @@ function buildSeparatorTextModal(current) {
     );
 }
 
-/** « Ajouter un salon » : sélection d'un ou plusieurs salons textuels. */
+/**
+ * « Ajouter un salon » : « Salon » (un ou plusieurs salons textuels dans la liste) ou « Fil » (identifiant du fil
+ * écrit dans la zone de texte).
+ */
 const buildAddSeparatorModal = () =>
   new ModalBuilder()
     .setCustomId('sep:addsub')
-    .setTitle('Ajouter un salon')
+    .setTitle('Ajouter un salon ou un fil')
     .addLabelComponents(
-      new LabelBuilder().setLabel('Salons ou fils').setChannelSelectMenuComponent(
-        new ChannelSelectMenuBuilder()
-          .setCustomId(CHANNELS_FIELD)
-          .setPlaceholder('Sélectionne les salons ou les fils')
-          .setChannelTypes(...SEPARATOR_CHANNEL_TYPES)
-          .setMinValues(1)
-          .setMaxValues(MAX_OPTIONS),
+      new LabelBuilder().setLabel('Ajouter :').setStringSelectMenuComponent(
+        new StringSelectMenuBuilder()
+          .setCustomId(KIND_FIELD)
+          .setPlaceholder('Salon ou fil')
+          .addOptions({ label: 'Salon', value: 'salon', default: true }, { label: 'Fil', value: 'fil' }),
       ),
+      new LabelBuilder()
+        .setLabel('Salons')
+        .setDescription('Si tu as choisi « Salon ».')
+        .setChannelSelectMenuComponent(
+          new ChannelSelectMenuBuilder()
+            .setCustomId(CHANNELS_FIELD)
+            .setPlaceholder('Sélectionne les salons')
+            .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+            .setRequired(false)
+            .setMinValues(0)
+            .setMaxValues(MAX_OPTIONS),
+        ),
+      new LabelBuilder()
+        .setLabel('ID du fil')
+        .setDescription("Si tu as choisi « Fil » : clic droit sur le fil → « Copier l'identifiant du fil ».")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId(THREAD_FIELD)
+            .setStyle(TextInputStyle.Short)
+            .setPlaceholder('Ex. : 1234567890123456789')
+            .setMaxLength(120)
+            .setRequired(false),
+        ),
     );
 
 const buildDeleteSeparatorModal = (channels) =>
@@ -168,7 +186,9 @@ const buildDeleteSeparatorModal = (channels) =>
 
 module.exports = {
   CHANNELS_FIELD,
+  KIND_FIELD,
   TEXT_FIELD,
+  THREAD_FIELD,
   buildAddSeparatorModal,
   buildDeleteSeparatorModal,
   buildSeparatorTextModal,

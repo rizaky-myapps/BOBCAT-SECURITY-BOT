@@ -111,6 +111,8 @@ const componentHandlers = {
   'patrouille:details': patrol.handleDetailsButton,
   'patrouille:alive': patrol.handleAliveButton,
   'patrouille:dead': patrol.handleDeadButton,
+  'patrouille:deadyes': patrol.handleDeadConfirm,
+  'patrouille:deadno': patrol.handleDeadAbort,
   // /gestion
   'ges:menu': gestion.handleGestionMenu,
   'gsup:add': gestion.handleSupervisorAddButton,

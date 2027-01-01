@@ -294,8 +294,31 @@ const updateSeparatorPanel = async (interaction) => interaction.update(await sep
 
 const handleSeparatorAddButton = (interaction) => interaction.showModal(separators.buildAddSeparatorModal());
 
+/**
+ * Salons à ajouter d'après le modal : salons de la liste (« Salon »), ou fil dont l'identifiant (ou le lien) est
+ * écrit (« Fil ») → { ids } ou { error }.
+ */
+async function readSeparatorChannels(interaction) {
+  const [kind] = interaction.fields.getStringSelectValues(separators.KIND_FIELD);
+  if (kind !== 'fil') {
+    const ids = interaction.fields.fields.get(separators.CHANNELS_FIELD)?.values ?? [];
+    return ids.length ? { ids } : { error: 'Sélectionne au moins un salon (ou choisis « Fil » et écris son identifiant).' };
+  }
+  const value = interaction.fields.getTextInputValue(separators.THREAD_FIELD)?.trim() ?? '';
+  // Identifiant seul, ou lien du fil (le dernier identifiant du lien).
+  const threadId = /(\d{17,20})\D*$/.exec(value)?.[1];
+  if (!threadId) return { error: "Écris l'identifiant du fil (clic droit sur le fil → « Copier l'identifiant du fil »)." };
+  const thread = await interaction.client.channels.fetch(threadId).catch(() => null);
+  if (!thread || thread.guildId !== interaction.guildId) {
+    return { error: `Aucun fil \`${threadId}\` trouvé sur ce serveur (ou le bot n'y a pas accès).` };
+  }
+  if (!thread.isThread?.()) return { error: `<#${threadId}> n'est pas un fil : choisis « Salon » pour ajouter un salon.` };
+  return { ids: [threadId] };
+}
+
 async function handleSeparatorAddModal(interaction) {
-  const ids = interaction.fields.fields.get(separators.CHANNELS_FIELD)?.values ?? [];
+  const { ids, error } = await readSeparatorChannels(interaction);
+  if (error) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} ${error}`));
   if (ids.length) {
     const known = new Set((await SeparatorChannel.find({ guildId: interaction.guildId, channelId: { $in: ids } })).map((e) => e.channelId));
     const added = ids.filter((channelId) => !known.has(channelId));

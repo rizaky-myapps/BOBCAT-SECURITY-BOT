@@ -617,6 +617,12 @@ async function handleCancelConfirm(interaction, [id]) {
     if (error.name !== 'VersionError') throw error;
     return reply(interaction, VERSION_ERROR);
   }
+  await removeCancelledPatrol(interaction, patrol);
+  return interaction.update(textMessage(`${EMOJI.SUPPRESSION} Patrouille **${patrol.name}** annulée : son message a été supprimé.`));
+}
+
+/** Patrouille annulée : son message est supprimé, elle est supprimée de la base (log dans le salon des logs). */
+async function removeCancelledPatrol(interaction, patrol) {
   if (patrol.channelId && patrol.messageId) {
     try {
       const channel = await interaction.client.channels.fetch(patrol.channelId);
@@ -628,7 +634,6 @@ async function handleCancelConfirm(interaction, [id]) {
   await deletePatrol(patrol);
   logAction('Patrouille', `${patrol.name} annulée par ${who(interaction)} : message supprimé`);
   logChange(interaction, `a annulé la patrouille **${patrol.name}**`, [`> **Lancée le :** <t:${toUnix(patrol.startedAt)}:f> par <@${patrol.creatorId}>`]);
-  return interaction.update(textMessage(`${EMOJI.SUPPRESSION} Patrouille **${patrol.name}** annulée : son message a été supprimé.`));
 }
 
 /** « Non » : la patrouille continue. */
@@ -789,11 +794,35 @@ async function loadInactivityPatrol(interaction, id) {
   return patrol;
 }
 
-/** « Oui, toujours en cours » : compte comme une action (nouvelle demande après la même durée sans action). */
+/**
+ * Supprime le fil « toujours en cours ? » (celui du bouton, à défaut celui enregistré sur la patrouille).
+ * @returns {Promise<boolean>} false si Discord l'a refusé (permission « Gérer les fils » du bot).
+ */
+async function deleteInactivityThread(interaction, patrol) {
+  const thread = interaction.channel?.isThread?.()
+    ? interaction.channel
+    : patrol.inactivityThreadId
+      ? await interaction.client.channels.fetch(patrol.inactivityThreadId).catch(() => null)
+      : null;
+  if (!thread) return true;
+  try {
+    await thread.delete(`Patrouille ${patrol.name} : réponse à « toujours en cours ? »`);
+    return true;
+  } catch (error) {
+    if (error.code === 10003) return true; // déjà supprimé
+    console.error(`[Patrouille] Suppression du fil « toujours en cours ? » de ${patrol.name} impossible :`, error);
+    return false;
+  }
+}
+
+const THREAD_NOT_DELETED = `${EMOJI.ATTENTION} Le fil n'a pas pu être supprimé (permission « Gérer les fils » du bot ?).`;
+
+/** « Oui, toujours en cours » : compte comme une action (nouvelle demande après la même durée sans action), le fil est supprimé. */
 async function handleAliveButton(interaction, [id]) {
   const patrol = await loadInactivityPatrol(interaction, id);
   if (!patrol) return;
   track(patrol, interaction, 'a confirmé que la patrouille est toujours en cours');
+  patrol.inactivityThreadId = null;
   try {
     await patrol.save();
   } catch (error) {
@@ -801,19 +830,68 @@ async function handleAliveButton(interaction, [id]) {
     return reply(interaction, VERSION_ERROR);
   }
   logAction('Patrouille', `${patrol.name} : ${who(interaction)} confirme qu'elle est toujours en cours`);
-  return interaction.update(
-    textMessage(`${EMOJI.SUCCES} <@${interaction.user.id}> a confirmé que la patrouille **${patrol.name}** est toujours en cours (\`${formatClock(new Date())}\`).`),
+  await interaction.deferUpdate();
+  if (await deleteInactivityThread(interaction, patrol)) return;
+  return interaction.editReply(
+    textMessage(
+      `${EMOJI.SUCCES} <@${interaction.user.id}> a confirmé que la patrouille **${patrol.name}** est toujours en cours (\`${formatClock(new Date())}\`).\n${THREAD_NOT_DELETED}`,
+    ),
   );
 }
 
-/** « Non, elle est finie » : rappel de la terminer (ou de l'annuler) avec les boutons de son message. */
+const DEAD_IN_PLACE = `${EMOJI.ERREUR} La patrouille est encore sur un lieu : quitte-le d'abord (bouton « Quitter le lieu » sur son message, avec l'heure de départ), puis réponds à nouveau.`;
+
+/** « Non, elle est finie » : confirmation Oui / Non (visible seulement par soi). */
 async function handleDeadButton(interaction, [id]) {
   const patrol = await loadInactivityPatrol(interaction, id);
   if (!patrol) return;
-  logAction('Patrouille', `${patrol.name} : ${who(interaction)} indique qu'elle n'est plus en cours`);
-  const text = `${EMOJI.INFO} <@${interaction.user.id}> a indiqué que la patrouille **${patrol.name}** n'est plus en cours : termine-la (ou annule-la) avec les boutons de son message.`;
-  return interaction.update(textMessage([text, patrolLink(patrol)].filter(Boolean).join('\n')));
+  if (currentVisit(patrol)) return reply(interaction, DEAD_IN_PLACE);
+  const outcome = patrol.visits.length
+    ? `Elle sera terminée à l'heure actuelle et ce fil sera supprimé.`
+    : `Aucune entreprise n'est renseignée : elle sera annulée (son message supprimé) et ce fil sera supprimé.`;
+  return interaction.reply(
+    ephemeral(
+      confirmMessage(
+        `## ${EMOJI.ATTENTION} La patrouille ${patrol.name} n'est plus en cours ?\nEs-tu sûr ? ${outcome}`,
+        `patrouille:deadyes:${id}`,
+        'patrouille:deadno',
+      ),
+    ),
+  );
 }
+
+/** « Oui » : patrouille terminée (annulée si aucune entreprise), puis fil supprimé. */
+async function handleDeadConfirm(interaction, [id]) {
+  const patrol = await loadInactivityPatrol(interaction, id);
+  if (!patrol) return;
+  if (currentVisit(patrol)) return interaction.update(textMessage(DEAD_IN_PLACE));
+  const cancelled = !patrol.visits.length;
+  patrol.status = cancelled ? 'cancelled' : 'done';
+  patrol.endedAt = new Date();
+  patrol.inactivityThreadId = null;
+  track(patrol, interaction, cancelled ? "a annulé la patrouille (n'est plus en cours)" : "a terminé la patrouille (n'est plus en cours)");
+  try {
+    await patrol.save();
+  } catch (error) {
+    if (error.name !== 'VersionError') throw error;
+    return interaction.update(textMessage(VERSION_ERROR));
+  }
+  let done;
+  if (cancelled) {
+    await removeCancelledPatrol(interaction, patrol);
+    done = `${EMOJI.SUPPRESSION} Patrouille **${patrol.name}** annulée : son message a été supprimé.`;
+  } else {
+    await archivePatrol(patrol);
+    await refreshPatrolMessage(interaction, patrol);
+    logAction('Patrouille', `${patrol.name} : ${who(interaction)} a terminé la patrouille (n'est plus en cours)`);
+    done = `${EMOJI.SUCCES} Patrouille **${patrol.name}** terminée à \`${formatClock(patrol.endedAt)}\`.`;
+  }
+  await interaction.update(textMessage(done));
+  if (!(await deleteInactivityThread(interaction, patrol))) await interaction.editReply(textMessage(`${done}\n${THREAD_NOT_DELETED}`)).catch(() => null);
+}
+
+/** « Non » : rien ne change. */
+const handleDeadAbort = (interaction) => interaction.update(textMessage(`${EMOJI.RETOUR} La patrouille n'est pas fermée.`));
 
 /** Actions refaites après la confirmation de la direction. */
 const GRANT_ACTIONS = {
@@ -831,6 +909,8 @@ module.exports = {
   handleFixReasonModal,
   handleAliveButton,
   handleDeadButton,
+  handleDeadConfirm,
+  handleDeadAbort,
   handlePatrolModal,
   handleAddPlaceButton,
   handleAddPlaceModal,
