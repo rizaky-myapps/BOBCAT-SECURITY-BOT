@@ -33,4 +33,24 @@ function findAgentsByMatricule(guild, matricules) {
   return { found, missing, duplicates };
 }
 
-module.exports = { findAgentsByMatricule, formatMatricule, getMatricule, parseMatricules };
+const collator = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
+
+/** Ordre des employés : le 69 en premier, puis par matricule ; ceux sans matricule à la fin. */
+const rank = (member) => {
+  const matricule = getMatricule(member);
+  if (matricule === null) return Infinity;
+  return matricule === 69 ? 1 : matricule;
+};
+
+/**
+ * Tous les employés (rôle employés, sans les bots), triés par matricule puis par pseudo de serveur.
+ * @param {import('discord.js').Guild} guild
+ * @returns {import('discord.js').GuildMember[]}
+ */
+function listEmployees(guild) {
+  return [...guild.members.cache.filter((member) => member.roles.cache.has(config.roles.employees) && !member.user?.bot).values()].sort(
+    (a, b) => rank(a) - rank(b) || collator.compare(a.displayName, b.displayName),
+  );
+}
+
+module.exports = { findAgentsByMatricule, formatMatricule, getMatricule, listEmployees, parseMatricules };

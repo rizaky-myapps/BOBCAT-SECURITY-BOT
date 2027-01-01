@@ -86,6 +86,7 @@ const componentHandlers = {
   'sup:refuse': handleSupervisorRefuse,
   // /patrouille
   'patrouille:sub': patrol.handlePatrolModal,
+  'patrouille:pick': patrol.handlePickAgent,
   // Message de la patrouille (salon PDS patrouille)
   'patrouille:add': patrol.handleAddPlaceButton,
   'patrouille:addsub': patrol.handleAddPlaceModal,

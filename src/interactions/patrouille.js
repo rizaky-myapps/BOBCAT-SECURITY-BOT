@@ -14,7 +14,7 @@ const PatrolPlace = require('../models/PatrolPlace');
 const { config } = require('../config');
 const { hasRole } = require('../atm/service');
 const { isEmoji, sortPlaces } = require('../gestion/places');
-const { findAgentsByMatricule, formatMatricule, getMatricule, parseMatricules } = require('../patrouille/agents');
+const { findAgentsByMatricule, formatMatricule, getMatricule, listEmployees, parseMatricules } = require('../patrouille/agents');
 const { currentVisit, fetchPatrolChannel, renderPatrolMessage } = require('../patrouille/message');
 const {
   AGENTS_FIELD,
@@ -54,10 +54,9 @@ const OVERRUN_COLOR = 0xed4245;
 
 /** Validation du modal /patrouille : message de la patrouille dans le salon PDS patrouille. */
 /**
- * Agents présents d'après les matricules écrits dans le modal (pseudo de serveur « [22] • Yvick Waler »), sans
- * celui qui lance la patrouille → { agents } ou { error }.
+ * Matricules écrits dans le modal (sans celui de la personne qui lance la patrouille) → { matricules } ou { error }.
  */
-function readAgents(interaction) {
+function readMatricules(interaction) {
   const text = interaction.fields.fields.get(AGENTS_FIELD)?.value ?? '';
   const own = interaction.member ? getMatricule(interaction.member) : null;
   const matricules = parseMatricules(text).filter((matricule) => matricule !== own);
@@ -67,44 +66,97 @@ function readAgents(interaction) {
   if (matricules.length > MAX_PATROL_AGENTS) {
     return { error: `${MAX_PATROL_AGENTS} agents maximum par patrouille (4 avec toi) : tu as écrit ${matricules.length} matricules.` };
   }
+  return { matricules };
+}
+
+/**
+ * Agents présents d'après les matricules (pseudo de serveur « [22] • Yvick Waler ») et les agents choisis dans la
+ * liste pour les matricules introuvables (dans l'ordre) → { agents }, { error }, ou { missing, chosen } : matricule
+ * introuvable à faire choisir (chosen : agents déjà retenus).
+ * @param {number[]} matricules
+ * @param {string[]} picked
+ */
+function resolveAgents(interaction, matricules, picked) {
   const { found, missing, duplicates } = findAgentsByMatricule(interaction.guild, matricules);
-  const list = (values) => values.map((matricule) => `**${formatMatricule(matricule)}**`).join(', ');
-  if (missing.length === 1) return { error: `Aucun employé n'a le matricule ${list(missing)} dans son pseudo de serveur.` };
-  if (missing.length) return { error: `Aucun employé n'a ces matricules dans son pseudo de serveur : ${list(missing)}.` };
   if (duplicates.size) {
     return {
       error: [...duplicates]
-        .map(([matricule, members]) => `Plusieurs employés ont le matricule ${list([matricule])} : ${members.map((m) => `<@${m.id}>`).join(', ')}.`)
+        .map(
+          ([matricule, members]) =>
+            `Plusieurs employés ont le matricule **${formatMatricule(matricule)}** : ${members.map((m) => `<@${m.id}>`).join(', ')}.`,
+        )
         .join('\n'),
     };
   }
-  return { agents: [...found.values()].map((member) => member.id).filter((userId) => userId !== interaction.user.id) };
+  const chosen = [...new Set([...[...found.values()].map((member) => member.id), ...picked])].filter((userId) => userId !== interaction.user.id);
+  if (missing.length > picked.length) return { missing: missing[picked.length], chosen };
+  return { agents: chosen };
 }
 
-async function handlePatrolModal(interaction) {
-  const { fields } = interaction;
-  const [name] = fields.getStringSelectValues(NAME_FIELD);
-  if (!PATROL_NAMES.includes(name)) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} Réponse invalide, réessaie.`));
+/** Menus de 25 employés au plus (limite Discord), 15 menus au plus (limite de composants d'un message). */
+const MAX_PICK_MENUS = 15;
+
+/**
+ * Matricule introuvable (bandeau rouge) : liste des employés pour choisir l'agent qui a ce matricule. Le choix
+ * (menu « patrouille:pick ») reprend le lancement de la patrouille.
+ */
+function missingAgentMessage(interaction, name, matricules, picked, missing, chosen) {
+  const employees = listEmployees(interaction.guild).filter((member) => member.id !== interaction.user.id && !chosen.includes(member.id));
+  const matricule = `**${formatMatricule(missing)}**`;
+  const container = new ContainerBuilder()
+    .setAccentColor(OVERRUN_COLOR)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        employees.length
+          ? `Aucun employé n'a le matricule ${matricule} dans son pseudo de serveur.\nSélectionne l'agent qui a le matricule ${matricule} :`
+          : `Aucun employé n'a le matricule ${matricule} dans son pseudo de serveur.\nAucun autre employé à proposer : la patrouille n'a pas été lancée.`,
+      ),
+    );
+  const menus = [];
+  for (let start = 0; start < employees.length && menus.length < MAX_PICK_MENUS; start += 25) menus.push(employees.slice(start, start + 25));
+  menus.forEach((members, k) => {
+    container.addActionRowComponents(
+      new ActionRowBuilder().addComponents(
+        new StringSelectMenuBuilder()
+          .setCustomId(`patrouille:pick:${name}:${matricules.join('.')}:${picked.join('.')}:${k}`)
+          .setPlaceholder(menus.length > 1 ? `Employés ${k * 25 + 1} à ${k * 25 + members.length}` : "Sélectionne l'agent")
+          .addOptions(members.map((member) => ({ label: member.displayName.slice(0, 100), value: member.id }))),
+      ),
+    );
+  });
+  return { flags: MessageFlags.IsComponentsV2, components: [separator(), container, separator()], allowedMentions: { parse: [] } };
+}
+
+/** Réponse au lancement : modal → nouveau message éphémère ; menu du message éphémère → ce message est remplacé. */
+const respond = (interaction, message) => (interaction.isMessageComponent() ? interaction.update(message) : interaction.reply(ephemeral(message)));
+
+/**
+ * Lance la patrouille (modal /patrouille, ou choix d'un agent pour un matricule introuvable) : nom encore libre,
+ * agents retrouvés, personne déjà sur une autre patrouille ouverte.
+ */
+async function startPatrol(interaction, name, matricules, picked) {
+  const fail = (text) => respond(interaction, textMessage(`${EMOJI.ERREUR} ${text}`));
+  if (!PATROL_NAMES.includes(name)) return fail('Réponse invalide, réessaie.');
   // Nom pris entre l'ouverture du modal et son envoi.
   if ((await getUsedPatrolNames(interaction.guildId)).includes(name)) {
-    return interaction.reply(ephemeralText(`${EMOJI.ERREUR} La patrouille **${name}** est déjà en cours : relance /patrouille et choisis un autre nom.`));
+    return fail(`La patrouille **${name}** est déjà en cours : relance /patrouille et choisis un autre nom.`);
   }
-
-  const { agents, error } = readAgents(interaction);
-  if (error) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} ${error}\nLa patrouille n'a pas été lancée.`));
+  const resolved = resolveAgents(interaction, matricules, picked);
+  if (resolved.error) return fail(`${resolved.error}\nLa patrouille n'a pas été lancée.`);
+  if (resolved.missing !== undefined) {
+    return respond(interaction, missingAgentMessage(interaction, name, matricules, picked, resolved.missing, resolved.chosen));
+  }
+  const { agents } = resolved;
   // Un agent ne peut être que sur une patrouille ouverte à la fois.
   const byMember = await getOpenPatrolsByMember(interaction.guildId);
   const own = byMember.get(interaction.user.id);
-  if (own) {
-    return interaction.reply(
-      ephemeralText(`${EMOJI.ERREUR} Tu as déjà une patrouille ouverte (**${own.name}**) : tu ne peux pas en ouvrir une deuxième.`),
-    );
-  }
+  if (own) return fail(`Tu as déjà une patrouille ouverte (**${own.name}**) : tu ne peux pas en ouvrir une deuxième.`);
   const busy = busyAgentsMessage(byMember, agents);
-  if (busy) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} ${busy}\nLa patrouille n'a pas été lancée.`));
+  if (busy) return fail(`${busy}\nLa patrouille n'a pas été lancée.`);
 
   // La patrouille attend son tour dans la file des actions (priorité 2) : réponse différée.
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  if (interaction.isMessageComponent()) await interaction.deferUpdate();
+  else await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   const startedAt = new Date();
   const patrol = await Patrol.create({
     guildId: interaction.guildId,
@@ -128,6 +180,24 @@ async function handlePatrolModal(interaction) {
   await Patrol.updateOne({ _id: patrol._id }, { $set: { channelId: message.channelId, messageId: message.id } });
   logAction('Patrouille', `${who(interaction)} : patrouille ${name} avec ${agents.length} agent(s) : ${message.url}`);
   return interaction.editReply(textMessage(`${EMOJI.SUCCES} Patrouille **${name}** envoyée dans <#${message.channelId}> : ${message.url}`));
+}
+
+async function handlePatrolModal(interaction) {
+  const [name] = interaction.fields.getStringSelectValues(NAME_FIELD);
+  const { matricules, error } = readMatricules(interaction);
+  if (error) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} ${error}\nLa patrouille n'a pas été lancée.`));
+  return startPatrol(interaction, name, matricules, []);
+}
+
+/** Agent choisi pour un matricule introuvable : lancement repris (matricule introuvable suivant, s'il y en a un). */
+async function handlePickAgent(interaction, [name, matricules, picked]) {
+  const userId = interaction.values[0];
+  const member = interaction.guild.members.cache.get(userId);
+  if (!member?.roles.cache.has(config.roles.employees)) {
+    return interaction.update(textMessage(`${EMOJI.ERREUR} <@${userId}> n'a plus le rôle employés : relance /patrouille.`));
+  }
+  const toList = (value) => (value ? value.split('.') : []);
+  return startPatrol(interaction, name, toList(matricules).map(Number), [...toList(picked), userId]);
 }
 
 /* ------------------------------------------------------------------ */
@@ -178,9 +248,10 @@ const patrolLink = (patrol) =>
  * Enregistre la patrouille (et l'action dans l'historique), puis met à jour son message. Action faite depuis un
  * message éphémère (confirmation, rappel) : ce message affiche `done`. `log` : action envoyée dans le salon des logs.
  * `persist` : enregistrement (par défaut, dans sa collection actuelle) ; renvoie la patrouille enregistrée.
- * @param {{ text: string, done: string, log?: { action: string, details?: string[] }, persist?: Function }} options
+ * `after` : réponse à la place de `done` (le message de la patrouille est alors mis à jour à part).
+ * @param {{ text: string, done: string, log?: { action: string, details?: string[] }, persist?: Function, after?: Function }} options
  */
-async function savePatrol(interaction, patrol, { text, done, log, persist = (doc) => doc.save() }) {
+async function savePatrol(interaction, patrol, { text, done, log, persist = (doc) => doc.save(), after }) {
   track(patrol, interaction, text);
   try {
     patrol = await persist(patrol);
@@ -191,6 +262,10 @@ async function savePatrol(interaction, patrol, { text, done, log, persist = (doc
   }
   logAction('Patrouille', `${patrol.name} : ${who(interaction)} ${text.replace(/\*\*|`/g, '')}`);
   if (log) logChange(interaction, log.action, [...(log.details ?? []), patrolLink(patrol)].filter(Boolean));
+  if (after) {
+    await refreshPatrolMessage(interaction, patrol);
+    return after(patrol);
+  }
   if (fromPatrolMessage(interaction, patrol)) return interaction.update(renderPatrolMessage(interaction.guild, patrol));
   await refreshPatrolMessage(interaction, patrol);
   const message = textMessage(`${EMOJI.SUCCES} ${done}`);
@@ -354,14 +429,19 @@ async function handleLeavePlaceButton(interaction, [id]) {
   return interaction.showModal(buildLeaveModal({ customId: `patrouille:leavesub:${id}`, placeName: visit.name, departure: formatClock(new Date()) }));
 }
 
-/** Départ enregistré : temps passé, raison du dépassement s'il y en a une. */
-function leave(interaction, patrol, visit, leftAt, reason) {
+/**
+ * Départ enregistré : temps passé, raison du dépassement s'il y en a une. `then` = 'end' (« Terminer la
+ * patrouille » avec un lieu en cours) : la confirmation de fin est affichée ensuite.
+ */
+function leave(interaction, patrol, visit, leftAt, reason, then) {
   const spent = formatDuration(leftAt - visit.arrivedAt);
   Object.assign(visit, { leftAt, reason });
   const departure = `départ \`${formatClock(leftAt)}\`, ${spent}`;
+  const done = `Départ de **${visit.name}** enregistré (${departure})${reason ? ', avec la raison du dépassement' : ''}.`;
   return savePatrol(interaction, patrol, {
     text: `a quitté **${visit.name}** (${departure})${reason ? ` — raison du dépassement : ${reason}` : ''}`,
-    done: `Départ de **${visit.name}** enregistré (${departure})${reason ? ', avec la raison du dépassement' : ''}.`,
+    done,
+    after: then === 'end' ? (saved) => prompt(interaction, saved, endConfirmMessage(saved, `${EMOJI.SUCCES} ${done}`)) : undefined,
   });
 }
 
@@ -370,7 +450,7 @@ function leave(interaction, patrol, visit, leftAt, reason) {
  * la raison du dépassement est obligatoire : le message (bandeau rouge) propose de l'indiquer sans ressaisir
  * l'heure de départ.
  */
-async function handleLeavePlaceModal(interaction, [id]) {
+async function handleLeavePlaceModal(interaction, [id, then]) {
   const patrol = await loadPatrol(interaction, id, 'leave');
   if (!patrol) return;
   const visit = currentVisit(patrol);
@@ -392,12 +472,12 @@ async function handleLeavePlaceModal(interaction, [id]) {
       ephemeral(
         overrunMessage(
           `La patrouille est restée **${formatDuration(spent)}** sur **${visit.name}** (départ \`${formatClock(leftAt)}\`) : indique la raison du dépassement des ${VISIT_LIMIT_MINUTES} minutes.`,
-          `patrouille:reason:${id}:${toUnix(visit.arrivedAt)}:${toUnix(leftAt)}`,
+          `patrouille:reason:${id}:${toUnix(visit.arrivedAt)}:${toUnix(leftAt)}${then === 'end' ? ':end' : ''}`,
         ),
       ),
     );
   }
-  return leave(interaction, patrol, visit, leftAt, reason);
+  return leave(interaction, patrol, visit, leftAt, reason, then);
 }
 
 /**
@@ -438,22 +518,26 @@ async function loadLeavingVisit(interaction, id, arrivedUnix) {
 }
 
 /** « Indiquer la raison du dépassement » : modal avec seulement la raison. */
-async function handleReasonButton(interaction, [id, arrivedUnix, leftUnix]) {
+async function handleReasonButton(interaction, [id, arrivedUnix, leftUnix, then]) {
   const loaded = await loadLeavingVisit(interaction, id, arrivedUnix);
   if (!loaded) return;
   const spent = Number(leftUnix) * 1000 - loaded.visit.arrivedAt.getTime();
   return interaction.showModal(
-    buildReasonModal({ customId: `patrouille:reasonsub:${id}:${arrivedUnix}:${leftUnix}`, placeName: loaded.visit.name, spent: formatDuration(spent) }),
+    buildReasonModal({
+      customId: `patrouille:reasonsub:${id}:${arrivedUnix}:${leftUnix}${then === 'end' ? ':end' : ''}`,
+      placeName: loaded.visit.name,
+      spent: formatDuration(spent),
+    }),
   );
 }
 
 /** Raison indiquée : départ enregistré avec l'heure déjà saisie, message de la patrouille mis à jour. */
-async function handleReasonModal(interaction, [id, arrivedUnix, leftUnix]) {
+async function handleReasonModal(interaction, [id, arrivedUnix, leftUnix, then]) {
   const loaded = await loadLeavingVisit(interaction, id, arrivedUnix);
   if (!loaded) return;
   const reason = interaction.fields.getTextInputValue(REASON_FIELD)?.trim();
   if (!reason) return reply(interaction, `${EMOJI.ERREUR} Indique la raison du dépassement.`);
-  return leave(interaction, loaded.patrol, loaded.visit, new Date(Number(leftUnix) * 1000), reason);
+  return leave(interaction, loaded.patrol, loaded.visit, new Date(Number(leftUnix) * 1000), reason, then);
 }
 
 /* ------------------------------------------------------------------ */
@@ -610,6 +694,8 @@ async function handleCancelConfirm(interaction, [id]) {
   if (patrol.visits.length) return reply(interaction, NOT_CANCELLABLE);
   patrol.status = 'cancelled';
   patrol.endedAt = new Date();
+  const threadId = patrol.inactivityThreadId;
+  patrol.inactivityThreadId = null;
   track(patrol, interaction, 'a annulé la patrouille');
   try {
     await patrol.save();
@@ -618,6 +704,7 @@ async function handleCancelConfirm(interaction, [id]) {
     return reply(interaction, VERSION_ERROR);
   }
   await removeCancelledPatrol(interaction, patrol);
+  await deleteInactivityThread(interaction, patrol, threadId);
   return interaction.update(textMessage(`${EMOJI.SUPPRESSION} Patrouille **${patrol.name}** annulée : son message a été supprimé.`));
 }
 
@@ -646,21 +733,28 @@ function endError(patrol) {
   return null;
 }
 
-/** « Terminer la patrouille » : confirmation Oui / Non. */
+/** Confirmation Oui / Non de fin de la patrouille (`intro` : ligne affichée au-dessus). */
+const endConfirmMessage = (patrol, intro = null) =>
+  confirmMessage(
+    [intro, `## ${EMOJI.ATTENTION} Terminer la patrouille ${patrol.name} ?\nEs-tu sûr de vouloir terminer la patrouille ?`].filter(Boolean).join('\n'),
+    `patrouille:endyes:${patrol._id}`,
+    'patrouille:endno',
+  );
+
+/**
+ * « Terminer la patrouille » : confirmation Oui / Non. Lieu en cours : modal « Quitter le lieu » d'abord, la
+ * confirmation est affichée une fois le départ enregistré.
+ */
 async function handleEndButton(interaction, [id]) {
   const patrol = await loadPatrol(interaction, id, 'end');
   if (!patrol) return;
+  const visit = currentVisit(patrol);
+  if (visit) {
+    return interaction.showModal(buildLeaveModal({ customId: `patrouille:leavesub:${id}:end`, placeName: visit.name, departure: formatClock(new Date()) }));
+  }
   const error = endError(patrol);
   if (error) return reply(interaction, error);
-  return prompt(
-    interaction,
-    patrol,
-    confirmMessage(
-      `## ${EMOJI.ATTENTION} Terminer la patrouille ${patrol.name} ?\nEs-tu sûr de vouloir terminer la patrouille ?`,
-      `patrouille:endyes:${id}`,
-      'patrouille:endno',
-    ),
-  );
+  return prompt(interaction, patrol, endConfirmMessage(patrol));
 }
 
 /** « Oui » : heure de fin, boutons de gestion retirés (il reste 👁️). */
@@ -671,11 +765,15 @@ async function handleEndConfirm(interaction, [id]) {
   if (error) return reply(interaction, error);
   patrol.status = 'done';
   patrol.endedAt = new Date();
+  const threadId = patrol.inactivityThreadId;
+  patrol.inactivityThreadId = null;
   return savePatrol(interaction, patrol, {
     text: 'a terminé la patrouille',
     persist: async (doc) => {
       await doc.save();
       await archivePatrol(doc);
+      // Fil « toujours en cours ? » encore ouvert : supprimé.
+      await deleteInactivityThread(interaction, doc, threadId);
       return doc;
     },
     done: `Patrouille **${patrol.name}** terminée à \`${formatClock(patrol.endedAt)}\`.`,
@@ -794,16 +892,17 @@ async function loadInactivityPatrol(interaction, id) {
   return patrol;
 }
 
+/** Fil « toujours en cours ? » de la réponse : celui du bouton, à défaut celui enregistré sur la patrouille. */
+const answerThreadId = (interaction, patrol) => (interaction.channel?.isThread?.() ? interaction.channel.id : patrol.inactivityThreadId);
+
 /**
- * Supprime le fil « toujours en cours ? » (celui du bouton, à défaut celui enregistré sur la patrouille).
+ * Supprime le fil « toujours en cours ? » de la patrouille (s'il y en a un).
  * @returns {Promise<boolean>} false si Discord l'a refusé (permission « Gérer les fils » du bot).
  */
-async function deleteInactivityThread(interaction, patrol) {
-  const thread = interaction.channel?.isThread?.()
-    ? interaction.channel
-    : patrol.inactivityThreadId
-      ? await interaction.client.channels.fetch(patrol.inactivityThreadId).catch(() => null)
-      : null;
+async function deleteInactivityThread(interaction, patrol, threadId) {
+  if (!threadId) return true;
+  const thread =
+    interaction.channel?.id === threadId ? interaction.channel : await interaction.client.channels.fetch(threadId).catch(() => null);
   if (!thread) return true;
   try {
     await thread.delete(`Patrouille ${patrol.name} : réponse à « toujours en cours ? »`);
@@ -822,6 +921,7 @@ async function handleAliveButton(interaction, [id]) {
   const patrol = await loadInactivityPatrol(interaction, id);
   if (!patrol) return;
   track(patrol, interaction, 'a confirmé que la patrouille est toujours en cours');
+  const threadId = answerThreadId(interaction, patrol);
   patrol.inactivityThreadId = null;
   try {
     await patrol.save();
@@ -831,7 +931,7 @@ async function handleAliveButton(interaction, [id]) {
   }
   logAction('Patrouille', `${patrol.name} : ${who(interaction)} confirme qu'elle est toujours en cours`);
   await interaction.deferUpdate();
-  if (await deleteInactivityThread(interaction, patrol)) return;
+  if (await deleteInactivityThread(interaction, patrol, threadId)) return;
   return interaction.editReply(
     textMessage(
       `${EMOJI.SUCCES} <@${interaction.user.id}> a confirmé que la patrouille **${patrol.name}** est toujours en cours (\`${formatClock(new Date())}\`).\n${THREAD_NOT_DELETED}`,
@@ -868,6 +968,7 @@ async function handleDeadConfirm(interaction, [id]) {
   const cancelled = !patrol.visits.length;
   patrol.status = cancelled ? 'cancelled' : 'done';
   patrol.endedAt = new Date();
+  const threadId = answerThreadId(interaction, patrol);
   patrol.inactivityThreadId = null;
   track(patrol, interaction, cancelled ? "a annulé la patrouille (n'est plus en cours)" : "a terminé la patrouille (n'est plus en cours)");
   try {
@@ -887,7 +988,7 @@ async function handleDeadConfirm(interaction, [id]) {
     done = `${EMOJI.SUCCES} Patrouille **${patrol.name}** terminée à \`${formatClock(patrol.endedAt)}\`.`;
   }
   await interaction.update(textMessage(done));
-  if (!(await deleteInactivityThread(interaction, patrol))) await interaction.editReply(textMessage(`${done}\n${THREAD_NOT_DELETED}`)).catch(() => null);
+  if (!(await deleteInactivityThread(interaction, patrol, threadId))) await interaction.editReply(textMessage(`${done}\n${THREAD_NOT_DELETED}`)).catch(() => null);
 }
 
 /** « Non » : rien ne change. */
@@ -905,6 +1006,7 @@ const GRANT_ACTIONS = {
 };
 
 module.exports = {
+  handlePickAgent,
   handleFixReasonButton,
   handleFixReasonModal,
   handleAliveButton,
