@@ -429,9 +429,15 @@ async function handleLeavePlaceButton(interaction, [id]) {
   return interaction.showModal(buildLeaveModal({ customId: `patrouille:leavesub:${id}`, placeName: visit.name, departure: formatClock(new Date()) }));
 }
 
+/** Confirmation affichée après le départ : 'end' (« Terminer la patrouille »), 'dead' (« Non, elle est finie »). */
+const AFTER_LEAVE = {
+  end: (patrol, intro) => endConfirmMessage(patrol, intro),
+  dead: (patrol, intro) => deadConfirmMessage(patrol, intro),
+};
+
 /**
- * Départ enregistré : temps passé, raison du dépassement s'il y en a une. `then` = 'end' (« Terminer la
- * patrouille » avec un lieu en cours) : la confirmation de fin est affichée ensuite.
+ * Départ enregistré : temps passé, raison du dépassement s'il y en a une. `then` = 'end' ou 'dead' (bouton
+ * utilisé avec un lieu en cours) : la confirmation correspondante est affichée ensuite, visible seulement par soi.
  */
 function leave(interaction, patrol, visit, leftAt, reason, then) {
   const spent = formatDuration(leftAt - visit.arrivedAt);
@@ -441,7 +447,14 @@ function leave(interaction, patrol, visit, leftAt, reason, then) {
   return savePatrol(interaction, patrol, {
     text: `a quitté **${visit.name}** (${departure})${reason ? ` — raison du dépassement : ${reason}` : ''}`,
     done,
-    after: then === 'end' ? (saved) => prompt(interaction, saved, endConfirmMessage(saved, `${EMOJI.SUCCES} ${done}`)) : undefined,
+    after: AFTER_LEAVE[then]
+      ? (saved) => {
+          const message = AFTER_LEAVE[then](saved, `${EMOJI.SUCCES} ${done}`);
+          // Modal « raison » ouvert depuis un message éphémère : remplacé ; sinon (message de la patrouille,
+          // rappel dans le fil) : nouveau message éphémère.
+          return interaction.customId.startsWith('patrouille:reasonsub:') ? interaction.update(message) : interaction.reply(ephemeral(message));
+        }
+      : undefined,
   });
 }
 
@@ -472,7 +485,7 @@ async function handleLeavePlaceModal(interaction, [id, then]) {
       ephemeral(
         overrunMessage(
           `La patrouille est restée **${formatDuration(spent)}** sur **${visit.name}** (départ \`${formatClock(leftAt)}\`) : indique la raison du dépassement des ${VISIT_LIMIT_MINUTES} minutes.`,
-          `patrouille:reason:${id}:${toUnix(visit.arrivedAt)}:${toUnix(leftAt)}${then === 'end' ? ':end' : ''}`,
+          `patrouille:reason:${id}:${toUnix(visit.arrivedAt)}:${toUnix(leftAt)}${AFTER_LEAVE[then] ? `:${then}` : ''}`,
         ),
       ),
     );
@@ -524,7 +537,7 @@ async function handleReasonButton(interaction, [id, arrivedUnix, leftUnix, then]
   const spent = Number(leftUnix) * 1000 - loaded.visit.arrivedAt.getTime();
   return interaction.showModal(
     buildReasonModal({
-      customId: `patrouille:reasonsub:${id}:${arrivedUnix}:${leftUnix}${then === 'end' ? ':end' : ''}`,
+      customId: `patrouille:reasonsub:${id}:${arrivedUnix}:${leftUnix}${AFTER_LEAVE[then] ? `:${then}` : ''}`,
       placeName: loaded.visit.name,
       spent: formatDuration(spent),
     }),
@@ -941,23 +954,30 @@ async function handleAliveButton(interaction, [id]) {
 
 const DEAD_IN_PLACE = `${EMOJI.ERREUR} La patrouille est encore sur un lieu : quitte-le d'abord (bouton « Quitter le lieu » sur son message, avec l'heure de départ), puis réponds à nouveau.`;
 
-/** « Non, elle est finie » : confirmation Oui / Non (visible seulement par soi). */
-async function handleDeadButton(interaction, [id]) {
-  const patrol = await loadInactivityPatrol(interaction, id);
-  if (!patrol) return;
-  if (currentVisit(patrol)) return reply(interaction, DEAD_IN_PLACE);
+/** Confirmation Oui / Non de « Non, elle est finie » (`intro` : ligne affichée au-dessus). */
+function deadConfirmMessage(patrol, intro = null) {
   const outcome = patrol.visits.length
     ? `Elle sera terminée à l'heure actuelle et ce fil sera supprimé.`
     : `Aucune entreprise n'est renseignée : elle sera annulée (son message supprimé) et ce fil sera supprimé.`;
-  return interaction.reply(
-    ephemeral(
-      confirmMessage(
-        `## ${EMOJI.ATTENTION} La patrouille ${patrol.name} n'est plus en cours ?\nEs-tu sûr ? ${outcome}`,
-        `patrouille:deadyes:${id}`,
-        'patrouille:deadno',
-      ),
-    ),
+  return confirmMessage(
+    [intro, `## ${EMOJI.ATTENTION} La patrouille ${patrol.name} n'est plus en cours ?\nEs-tu sûr ? ${outcome}`].filter(Boolean).join('\n'),
+    `patrouille:deadyes:${patrol._id}`,
+    'patrouille:deadno',
   );
+}
+
+/**
+ * « Non, elle est finie » : confirmation Oui / Non (visible seulement par soi). Lieu en cours : modal « Quitter
+ * le lieu » d'abord, la confirmation est affichée une fois le départ enregistré.
+ */
+async function handleDeadButton(interaction, [id]) {
+  const patrol = await loadInactivityPatrol(interaction, id);
+  if (!patrol) return;
+  const visit = currentVisit(patrol);
+  if (visit) {
+    return interaction.showModal(buildLeaveModal({ customId: `patrouille:leavesub:${id}:dead`, placeName: visit.name, departure: formatClock(new Date()) }));
+  }
+  return interaction.reply(ephemeral(deadConfirmMessage(patrol)));
 }
 
 /** « Oui » : patrouille terminée (annulée si aucune entreprise), puis fil supprimé. */
