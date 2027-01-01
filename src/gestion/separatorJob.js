@@ -31,6 +31,16 @@ function getNextSendTime(from = Date.now()) {
 const messageUrl = (guildId, channelId, messageId) => `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
 
 /**
+ * Fil de salon : désarchivé s'il l'est (Discord archive les fils inactifs), et rejoint si c'est un fil privé
+ * dont le bot n'est pas membre (il faut alors la permission « Gérer les fils »).
+ * @param {import('discord.js').ThreadChannel} thread
+ */
+async function prepareThread(thread) {
+  if (thread.archived && thread.unarchivable) await thread.setArchived(false, 'Séparateur de semaine');
+  if (!thread.joined && thread.joinable) await thread.join();
+}
+
+/**
  * Envoie le texte des séparateurs dans chaque salon de la liste (d'un seul serveur si `guildId` est donné).
  * Si le dernier message du salon est déjà le dernier séparateur envoyé par le bot, rien n'est reposté.
  * `test` (« Tester les séparateurs ») : toujours envoyé, gardé à part pour pouvoir le supprimer ensuite, sans
@@ -63,6 +73,7 @@ async function sendSeparators(client, { guildId = null, test = false } = {}) {
         report.push({ channelId: entry.channelId, status: 'already', url: messageUrl(entry.guildId, entry.channelId, last.id) });
         continue;
       }
+      if (channel.isThread?.()) await prepareThread(channel);
       // Texte seul (contenu du message, sans composant) ; les mentions éventuelles ne notifient personne.
       const message = await channel.send({ content: text, allowedMentions: { parse: [] } });
       const update = test ? { $push: { testMessageIds: message.id } } : { $set: { lastMessageId: message.id, lastSentAt: new Date() } };
@@ -88,6 +99,7 @@ async function deleteTestSeparators(client, guildId) {
   for (const entry of await SeparatorChannel.find({ guildId })) {
     if (!entry.testMessageIds?.length) continue;
     const channel = await client.channels.fetch(entry.channelId).catch(() => null);
+    if (channel?.isThread?.()) await prepareThread(channel).catch(() => null);
     const kept = [];
     for (const messageId of channel ? entry.testMessageIds : []) {
       try {

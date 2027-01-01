@@ -26,7 +26,7 @@ const GESTION_OPTIONS = [
   {
     value: 'sep',
     label: 'Séparateur de semaine',
-    description: 'Ajouter / Supprimer des séparateurs de semaine dans un ou plusieurs salons',
+    description: 'Ajouter / Supprimer des séparateurs de semaine dans un ou plusieurs salons ou fils',
     emoji: EMOJI.MENU_GESTION_SEPARATEURS,
   },
   {

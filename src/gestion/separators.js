@@ -26,16 +26,29 @@ const PREVIEW_LENGTH = 1500;
 /** Texte envoyé chaque dimanche ('' s'il n'est pas encore choisi). */
 const getSeparatorText = async (guildId) => (await SeparatorText.findOne({ guildId }))?.text ?? '';
 
-/** Salons enregistrés, triés par nom (un salon supprimé de Discord est affiché par son identifiant). */
+/** Types proposés : salons textuels et d'annonces, et leurs fils. */
+const SEPARATOR_CHANNEL_TYPES = [
+  ChannelType.GuildText,
+  ChannelType.GuildAnnouncement,
+  ChannelType.PublicThread,
+  ChannelType.PrivateThread,
+  ChannelType.AnnouncementThread,
+];
+
+/** Nom affiché : « salon », ou « salon › fil » pour un fil (l'identifiant si le salon n'existe plus). */
+async function channelName(guild, channelId) {
+  const channel = guild.channels?.cache.get(channelId) ?? (await guild.client?.channels.fetch(channelId).catch(() => null));
+  if (!channel) return channelId;
+  return channel.isThread?.() && channel.parent ? `${channel.parent.name} › ${channel.name}` : channel.name;
+}
+
+/** Salons et fils enregistrés, triés par nom (un salon supprimé de Discord est affiché par son identifiant). */
 async function getSeparatorChannels(guild) {
   const entries = await SeparatorChannel.find({ guildId: guild.id });
-  return entries
-    .map((entry) => ({
-      id: entry.channelId,
-      name: guild.channels?.cache.get(entry.channelId)?.name ?? entry.channelId,
-      lastMessageId: entry.lastMessageId,
-    }))
-    .sort((a, b) => collator.compare(a.name, b.name));
+  const channels = await Promise.all(
+    entries.map(async (entry) => ({ id: entry.channelId, name: await channelName(guild, entry.channelId), lastMessageId: entry.lastMessageId })),
+  );
+  return channels.sort((a, b) => collator.compare(a.name, b.name));
 }
 
 /** Salon de la liste, avec le lien vers le dernier séparateur envoyé. */
@@ -52,7 +65,7 @@ async function renderSeparatorPanel(guild) {
   const container = new ContainerBuilder()
     .addSectionComponents(
       section(
-        '## Séparateurs\nSalons dans lesquels le bot doit envoyer un message tous les dimanches à 23:59:59.',
+        '## Séparateurs\nSalons (ou fils de salon) dans lesquels le bot doit envoyer un message tous les dimanches à 23:59:59.',
         button('sep:add', 'Ajouter un salon', ButtonStyle.Success),
       ),
     )
@@ -135,11 +148,11 @@ const buildAddSeparatorModal = () =>
     .setCustomId('sep:addsub')
     .setTitle('Ajouter un salon')
     .addLabelComponents(
-      new LabelBuilder().setLabel('Salons').setChannelSelectMenuComponent(
+      new LabelBuilder().setLabel('Salons ou fils').setChannelSelectMenuComponent(
         new ChannelSelectMenuBuilder()
           .setCustomId(CHANNELS_FIELD)
-          .setPlaceholder('Sélectionne les salons')
-          .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+          .setPlaceholder('Sélectionne les salons ou les fils')
+          .setChannelTypes(...SEPARATOR_CHANNEL_TYPES)
           .setMinValues(1)
           .setMaxValues(MAX_OPTIONS),
       ),
