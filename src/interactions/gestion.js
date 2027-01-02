@@ -309,11 +309,16 @@ async function handleSeparatorAddModal(interaction) {
   if (error) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} ${error}`));
   const filter = { guildId: interaction.guildId, channelId: channel.id };
   const known = await SeparatorChannel.findOne(filter);
-  await SeparatorChannel.findOneAndUpdate(filter, { $set: { kind } }, { upsert: true });
-  if (!known) {
-    logAction('BDD', `Ajout dans Separateur-Salons : ${kind} ${channel.id} par ${who(interaction)}`);
-    logChange(interaction, `a ajouté ${kindsText([{ kind }])} aux séparateurs`, [`> - <#${channel.id}>`]);
+  if (known) {
+    // Déjà dans la liste : rien n'est ajouté (type enregistré s'il manquait, pour les salons ajoutés avant).
+    if (!known.kind) await SeparatorChannel.updateOne(filter, { $set: { kind } });
+    return interaction.reply(
+      ephemeralText(`${EMOJI.INFO} ${kind === 'fil' ? 'Ce fil' : 'Ce salon'} (<#${channel.id}>) est déjà dans la liste des séparateurs.`),
+    );
   }
+  await SeparatorChannel.findOneAndUpdate(filter, { $set: { kind } }, { upsert: true });
+  logAction('BDD', `Ajout dans Separateur-Salons : ${kind} ${channel.id} par ${who(interaction)}`);
+  logChange(interaction, `a ajouté ${kindsText([{ kind }])} aux séparateurs`, [`> - <#${channel.id}>`]);
   return updateSeparatorPanel(interaction);
 }
 
