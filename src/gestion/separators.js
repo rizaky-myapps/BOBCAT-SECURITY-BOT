@@ -1,11 +1,11 @@
 const {
   ActionRowBuilder,
   ButtonStyle,
-  ChannelSelectMenuBuilder,
-  ChannelType,
   ContainerBuilder,
   LabelBuilder,
+  ChannelType,
   ModalBuilder,
+  PermissionFlagsBits,
   StringSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
@@ -14,13 +14,12 @@ const SeparatorChannel = require('../models/SeparatorChannel');
 const SeparatorText = require('../models/SeparatorText');
 const { messageUrl } = require('./separatorJob');
 const { separator, textMessage } = require('../utils/v2');
-const { MAX_OPTIONS, button, buildDeleteModal, collator, section, text, truncate } = require('./ui');
+const { button, buildDeleteModal, collator, section, text, truncate } = require('./ui');
 const { gestionMessage } = require('./menu');
 const EMOJI = require('../emoji');
 
-const CHANNELS_FIELD = 'salons';
 const KIND_FIELD = 'type';
-const THREAD_FIELD = 'fil';
+const ID_FIELD = 'id';
 const TEXT_FIELD = 'texte';
 const MAX_TEXT_LENGTH = 2000;
 /** Longueur du texte affiché dans le panneau (le texte complet est dans le modal « Choisir le texte »). */
@@ -36,18 +35,33 @@ async function channelName(guild, channelId) {
   return channel.isThread?.() && channel.parent ? `${channel.parent.name} › ${channel.name}` : channel.name;
 }
 
-/** Salons et fils enregistrés, triés par nom (un salon supprimé de Discord est affiché par son identifiant). */
+/** Salon Discord (ou fil) par son identifiant, s'il existe encore et que le bot le voit. */
+const fetchChannel = async (guild, channelId) =>
+  guild.channels?.cache.get(channelId) ?? (await guild.client?.channels.fetch(channelId).catch(() => null)) ?? null;
+
+/**
+ * Salons et fils enregistrés, triés par nom (un salon supprimé de Discord est affiché par son identifiant).
+ * kind : « salon » ou « fil » (enregistré à l'ajout, à défaut déduit du salon Discord).
+ */
 async function getSeparatorChannels(guild) {
   const entries = await SeparatorChannel.find({ guildId: guild.id });
   const channels = await Promise.all(
-    entries.map(async (entry) => ({ id: entry.channelId, name: await channelName(guild, entry.channelId), lastMessageId: entry.lastMessageId })),
+    entries.map(async (entry) => {
+      const channel = await fetchChannel(guild, entry.channelId);
+      const kind = entry.kind ?? (channel?.isThread?.() ? 'fil' : 'salon');
+      return { id: entry.channelId, name: await channelName(guild, entry.channelId), kind, lastMessageId: entry.lastMessageId };
+    }),
   );
   return channels.sort((a, b) => collator.compare(a.name, b.name));
 }
 
-/** Salon de la liste, avec le lien vers le dernier séparateur envoyé. */
+/** Salon ou fil de la liste, avec le lien vers le dernier séparateur envoyé. */
 const channelLine = (guildId, channel) =>
   `> - <#${channel.id}> : ${channel.lastMessageId ? messageUrl(guildId, channel.id, channel.lastMessageId) : 'aucun séparateur envoyé'}`;
+
+/** Catégorie du panneau : « ### Salons » puis ses lignes (ou « Aucun salon enregistré. »). */
+const category = (guildId, title, empty, channels) =>
+  [`### ${title}`, ...(channels.length ? channels.map((channel) => channelLine(guildId, channel)) : [empty])].join('\n');
 
 /**
  * Panneau « Séparateurs » : salons où le bot doit envoyer un message tous les dimanches à 23:59:59
@@ -65,7 +79,12 @@ async function renderSeparatorPanel(guild) {
     )
     .addSeparatorComponents(separator())
     .addTextDisplayComponents(
-      text(channels.length ? channels.map((channel) => channelLine(guild.id, channel)).join('\n') : 'Aucun salon enregistré.'),
+      text(
+        [
+          category(guild.id, 'Salons', 'Aucun salon enregistré.', channels.filter((channel) => channel.kind !== 'fil')),
+          category(guild.id, 'Fils', 'Aucun fil enregistré.', channels.filter((channel) => channel.kind === 'fil')),
+        ].join('\n'),
+      ),
     )
     .addSeparatorComponents(separator())
     .addSectionComponents(
@@ -136,59 +155,97 @@ function buildSeparatorTextModal(current) {
     );
 }
 
-/**
- * « Ajouter un salon » : « Salon » (un ou plusieurs salons textuels dans la liste) ou « Fil » (identifiant du fil
- * écrit dans la zone de texte).
- */
+/** « Ajouter un salon » : « Salon » ou « Fil », puis son identifiant (ou son lien). */
 const buildAddSeparatorModal = () =>
   new ModalBuilder()
     .setCustomId('sep:addsub')
     .setTitle('Ajouter un salon ou un fil')
     .addLabelComponents(
-      new LabelBuilder().setLabel('Ajouter :').setStringSelectMenuComponent(
+      new LabelBuilder().setLabel('Type').setStringSelectMenuComponent(
         new StringSelectMenuBuilder()
           .setCustomId(KIND_FIELD)
           .setPlaceholder('Salon ou fil')
           .addOptions({ label: 'Salon', value: 'salon', default: true }, { label: 'Fil', value: 'fil' }),
       ),
       new LabelBuilder()
-        .setLabel('Salons')
-        .setDescription('Si tu as choisi « Salon ».')
-        .setChannelSelectMenuComponent(
-          new ChannelSelectMenuBuilder()
-            .setCustomId(CHANNELS_FIELD)
-            .setPlaceholder('Sélectionne les salons')
-            .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
-            .setRequired(false)
-            .setMinValues(0)
-            .setMaxValues(MAX_OPTIONS),
-        ),
-      new LabelBuilder()
-        .setLabel('ID du fil')
-        .setDescription("Si tu as choisi « Fil » : clic droit sur le fil → « Copier l'identifiant du fil ».")
+        .setLabel('ID du salon ou du fil')
+        .setDescription("Clic droit sur le salon (ou le fil) → « Copier l'identifiant ». Le lien marche aussi.")
         .setTextInputComponent(
           new TextInputBuilder()
-            .setCustomId(THREAD_FIELD)
+            .setCustomId(ID_FIELD)
             .setStyle(TextInputStyle.Short)
             .setPlaceholder('Ex. : 1234567890123456789')
-            .setMaxLength(120)
-            .setRequired(false),
+            .setMaxLength(120),
         ),
     );
+
+/** Nom des permissions vérifiées à l'ajout. */
+const PERMISSION_NAMES = [
+  [PermissionFlagsBits.ViewChannel, 'Voir le salon'],
+  [PermissionFlagsBits.SendMessages, 'Envoyer des messages'],
+  [PermissionFlagsBits.SendMessagesInThreads, 'Envoyer des messages dans les fils'],
+  [PermissionFlagsBits.ReadMessageHistory, "Voir les anciens messages"],
+  [PermissionFlagsBits.ManageThreads, 'Gérer les fils'],
+];
+
+/**
+ * Permissions nécessaires au bot pour envoyer le séparateur : voir le salon, y écrire, lire le dernier message
+ * (pour ne pas reposter le séparateur). Fil privé dont le bot n'est pas membre, ou fil verrouillé : « Gérer
+ * les fils » pour le rejoindre ou le désarchiver.
+ */
+function requiredPermissions(channel) {
+  if (!channel.isThread()) return [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory];
+  const required = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessagesInThreads, PermissionFlagsBits.ReadMessageHistory];
+  if ((channel.type === ChannelType.PrivateThread && !channel.joined) || channel.locked) required.push(PermissionFlagsBits.ManageThreads);
+  return required;
+}
+
+/**
+ * Salon ou fil à ajouter aux séparateurs, d'après le type choisi et l'identifiant (ou le lien) écrit : il doit
+ * exister sur le serveur, correspondre au type, et le bot doit pouvoir le voir et y écrire.
+ * @param {import('discord.js').Client} client
+ * @param {string} guildId
+ * @param {'salon'|'fil'} kind
+ * @param {string} value
+ * @returns {Promise<{ channel: import('discord.js').GuildTextBasedChannel } | { error: string }>}
+ */
+async function checkSeparatorChannel(client, guildId, kind, value) {
+  const word = kind === 'fil' ? 'du fil' : 'du salon';
+  // Identifiant seul, ou lien (le dernier identifiant du lien).
+  const channelId = /(\d{17,20})\D*$/.exec(String(value ?? '').trim())?.[1];
+  if (!channelId) return { error: `Écris l'identifiant ${word} (clic droit dessus → « Copier l'identifiant »).` };
+  let channel = null;
+  try {
+    channel = await client.channels.fetch(channelId);
+  } catch (error) {
+    if (error.code === 50001) return { error: `Le bot ne voit pas <#${channelId}> : donne-lui la permission « Voir le salon ».` };
+    if (error.code !== 10003) console.error(`[Séparateurs] Salon ${channelId} impossible à vérifier :`, error);
+  }
+  if (!channel || channel.guildId !== guildId) return { error: `Aucun salon ni fil \`${channelId}\` trouvé sur ce serveur.` };
+  if (kind === 'fil' && !channel.isThread()) return { error: `<#${channelId}> n'est pas un fil : choisis « Salon ».` };
+  if (kind !== 'fil' && channel.isThread()) return { error: `<#${channelId}> est un fil : choisis « Fil ».` };
+  if (!channel.isTextBased()) return { error: `<#${channelId}> ne permet pas d'envoyer de messages (catégorie, forum…).` };
+  const permissions = channel.permissionsFor(client.user);
+  const missing = PERMISSION_NAMES.filter(([flag]) => requiredPermissions(channel).includes(flag) && !permissions?.has(flag)).map(([, name]) => `« ${name} »`);
+  if (missing.length) {
+    return { error: `Le bot n'a pas ${missing.length > 1 ? 'les permissions' : 'la permission'} ${missing.join(', ')} dans <#${channelId}>.` };
+  }
+  return { channel };
+}
 
 const buildDeleteSeparatorModal = (channels) =>
   buildDeleteModal({
     customId: 'sep:delsub',
-    title: 'Retirer des salons',
-    label: 'Salons',
-    options: channels.map((channel) => ({ label: `#${channel.name}`, value: channel.id })),
+    title: 'Retirer des salons ou des fils',
+    label: 'Salons et fils',
+    options: channels.map((channel) => ({ label: `${channel.kind === 'fil' ? 'Fil' : 'Salon'} · #${channel.name}`, value: channel.id })),
   });
 
 module.exports = {
-  CHANNELS_FIELD,
+  ID_FIELD,
   KIND_FIELD,
   TEXT_FIELD,
-  THREAD_FIELD,
+  checkSeparatorChannel,
   buildAddSeparatorModal,
   buildDeleteSeparatorModal,
   buildSeparatorTextModal,

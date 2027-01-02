@@ -294,47 +294,25 @@ const updateSeparatorPanel = async (interaction) => interaction.update(await sep
 
 const handleSeparatorAddButton = (interaction) => interaction.showModal(separators.buildAddSeparatorModal());
 
-/**
- * Salons à ajouter d'après le modal : salons de la liste (« Salon »), ou fil dont l'identifiant (ou le lien) est
- * écrit (« Fil ») → { ids } ou { error }.
- */
-async function readSeparatorChannels(interaction) {
-  const [kind] = interaction.fields.getStringSelectValues(separators.KIND_FIELD);
-  if (kind !== 'fil') {
-    const ids = interaction.fields.fields.get(separators.CHANNELS_FIELD)?.values ?? [];
-    return ids.length ? { ids } : { error: 'Sélectionne au moins un salon (ou choisis « Fil » et écris son identifiant).' };
-  }
-  const value = interaction.fields.getTextInputValue(separators.THREAD_FIELD)?.trim() ?? '';
-  // Identifiant seul, ou lien du fil (le dernier identifiant du lien).
-  const threadId = /(\d{17,20})\D*$/.exec(value)?.[1];
-  if (!threadId) return { error: "Écris l'identifiant du fil (clic droit sur le fil → « Copier l'identifiant du fil »)." };
-  const thread = await interaction.client.channels.fetch(threadId).catch(() => null);
-  if (!thread || thread.guildId !== interaction.guildId) {
-    return { error: `Aucun fil \`${threadId}\` trouvé sur ce serveur (ou le bot n'y a pas accès).` };
-  }
-  if (!thread.isThread?.()) return { error: `<#${threadId}> n'est pas un fil : choisis « Salon » pour ajouter un salon.` };
-  return { ids: [threadId] };
+/** « un salon », « 2 fils », « un salon et un fil »… (ajoutés ou retirés). */
+function kindsText(channels) {
+  const salons = channels.filter((channel) => channel.kind !== 'fil').length;
+  const fils = channels.length - salons;
+  return [salons && count(salons, 'un salon', 'salons'), fils && count(fils, 'un fil', 'fils')].filter(Boolean).join(' et ');
 }
 
+/** Salon ou fil (type choisi + identifiant) : vérifié (existe, bon type, le bot le voit et peut y écrire), puis ajouté. */
 async function handleSeparatorAddModal(interaction) {
-  const { ids, error } = await readSeparatorChannels(interaction);
+  const [kind] = interaction.fields.getStringSelectValues(separators.KIND_FIELD);
+  const value = interaction.fields.getTextInputValue(separators.ID_FIELD);
+  const { channel, error } = await separators.checkSeparatorChannel(interaction.client, interaction.guildId, kind, value);
   if (error) return interaction.reply(ephemeralText(`${EMOJI.ERREUR} ${error}`));
-  if (ids.length) {
-    const known = new Set((await SeparatorChannel.find({ guildId: interaction.guildId, channelId: { $in: ids } })).map((e) => e.channelId));
-    const added = ids.filter((channelId) => !known.has(channelId));
-    await SeparatorChannel.bulkWrite(
-      ids.map((channelId) => ({
-        updateOne: {
-          filter: { guildId: interaction.guildId, channelId },
-          update: { $setOnInsert: { guildId: interaction.guildId, channelId } },
-          upsert: true,
-        },
-      })),
-    );
-    logAction('BDD', `Ajout dans Separateur-Salons : ${ids.join(', ')} par ${who(interaction)}`);
-    if (added.length) {
-      logChange(interaction, `a ajouté ${count(added.length, 'un salon', 'salons')} aux séparateurs`, added.map((id) => `> - <#${id}>`));
-    }
+  const filter = { guildId: interaction.guildId, channelId: channel.id };
+  const known = await SeparatorChannel.findOne(filter);
+  await SeparatorChannel.findOneAndUpdate(filter, { $set: { kind } }, { upsert: true });
+  if (!known) {
+    logAction('BDD', `Ajout dans Separateur-Salons : ${kind} ${channel.id} par ${who(interaction)}`);
+    logChange(interaction, `a ajouté ${kindsText([{ kind }])} aux séparateurs`, [`> - <#${channel.id}>`]);
   }
   return updateSeparatorPanel(interaction);
 }
@@ -348,11 +326,15 @@ async function handleSeparatorDeleteButton(interaction) {
 async function handleSeparatorDeleteModal(interaction) {
   const ids = getDeleteSelection(interaction);
   if (ids.length) {
-    const removed = (await SeparatorChannel.find({ guildId: interaction.guildId, channelId: { $in: ids } })).map((e) => e.channelId);
+    const removed = (await separators.getSeparatorChannels(interaction.guild)).filter((channel) => ids.includes(channel.id));
     const { deletedCount } = await SeparatorChannel.deleteMany({ guildId: interaction.guildId, channelId: { $in: ids } });
-    if (deletedCount) {
+    if (deletedCount && removed.length) {
       logAction('BDD', `Suppression dans Separateur-Salons : ${ids.join(', ')} par ${who(interaction)}`);
-      logChange(interaction, `a retiré ${count(removed.length, 'un salon', 'salons')} des séparateurs`, removed.map((id) => `> - <#${id}>`));
+      logChange(
+        interaction,
+        `a retiré ${kindsText(removed)} des séparateurs`,
+        removed.map((channel) => `> - **${channel.kind === 'fil' ? 'Fil' : 'Salon'} :** <#${channel.id}>`),
+      );
     }
   }
   return updateSeparatorPanel(interaction);
